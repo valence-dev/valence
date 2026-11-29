@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-beta.1 (2026-11-29)
+
+- No changes in this package. Released to keep its version aligned with the other Valence runtime packages.
+
 ## 0.5.0-beta.0 (2026-11-26)
 
 No changes in this package; the version follows the other Valence runtime packages. See the [release notes](https://github.com/valence-dev/valence/releases/tag/v0.5.0-beta.0).

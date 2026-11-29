@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0-beta.1 (2026-11-29)
+
+A fix release for the 0.5 beta. Upgrade by bumping the four packages to 0.5.0-beta.1; no host code changes.
 
 - **Fixed: an old deep link or reminder tap no longer fires again after Android restarts the app in the background.** If the app was opened from a link, sent to the background and then killed by Android, reopening it from the launcher delivered the same link to `link.initial` a second time (an old auth callback, for example). The host now remembers (as a hash, never the URL) which launch link or tap the page already received, drops that same one when Android restores the task, logs why, and returns to the screen the user left. A different link or tap still arrives; re-tapping the identical link or notification while the app is coming back counts as the old one. Push taps are unchanged for now. No host change needed.
-- The wizard recognises SvelteKit version labels in Vite config as well as older Svelte config files, and names both locations in its warning.
-- Windows doctor falls back to a bounded direct PATH scan for Flutter launchers when `where.exe` misses them, then runs the resolved launcher.
-- The relative-asset warning now names the SvelteKit setting and both config locations.
+- **SvelteKit 3:** the wizard now finds your release label in `vite.config.ts` (where SvelteKit 3 keeps its options) as well as in an older `svelte.config.js`, and its warning names both.
+- **`doctor` on Windows** no longer says Flutter is missing when it is on your PATH but `where.exe` cannot see it.
+- **Blank screen on a reload:** the bundle warning about relative asset URLs now names the exact SvelteKit setting to change (`paths: { base: '', relative: false }`) and where it lives.
 - Widget tests on Flutter 3.47 can now use the updater's existing scheduling hook through `Valence.open(afterFrame: ...)` to await garbage collection with real database I/O.
 
 ## 0.5.0-beta.0 (2026-11-26)
