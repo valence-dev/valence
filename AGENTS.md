@@ -22,7 +22,7 @@ Valence is an open-source architecture for shipping a web UI inside a Flutter ap
 | *(separate repo)* [`valence-site`](https://github.com/valence-dev/valence-site) | The website and the developer docs (Astro + Starlight), kept in their own repo next to this one. Its release console models contracts §2.3, §2.4 and §5.3, and its docs pages restate this spec: when behaviour changes here, update them there. |
 | `LICENSE` | MIT |
 | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` | How to contribute, conduct, and private vulnerability reporting |
-| `.github/` | CI (`npm test`, bridge typecheck and tests, `flutter analyze` and `flutter test` for both host packages), issue and PR templates |
+| `.github/` | CI (`npm test`, bridge typecheck and tests, `flutter analyze` and `flutter test` for both host packages, and an iOS simulator build of the example on a macOS runner), issue and PR templates |
 | `.gitattributes` | Keeps every file LF on every OS. The CLI and its tests compare bytes and hashes, so a CRLF checkout must not change them. |
 
 ## Rules

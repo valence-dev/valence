@@ -1,0 +1,29 @@
+name: iOS build
+
+# iOS is experimental and untested. This job only proves the example host still compiles for the
+# simulator, so iOS breakage shows up in the PR that causes it. It does not run the app.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    name: example builds for the iOS simulator
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.0
+          cache: true
+      - name: build
+        working-directory: packages/valence/example
+        run: |
+          flutter pub get
+          flutter build ios --simulator --debug --no-codesign
