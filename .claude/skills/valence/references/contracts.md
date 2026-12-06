@@ -2922,7 +2922,7 @@ force-stop and explicit task removal start fresh, **and returning from that kill
 instead — a deep link, or a tapped reminder in an app that schedules one — opens `/` with the draft
 intact and the pre-emption line in the log, while the same kill without an intent restores its route**;
 **after a cold start from a deep link, Home → am kill → launcher reopen returns `null` from
-`link.initial`** (the Android 12 run of 2026-11-28 found it replayed on 0.5.0-beta.0; on 2026-11-29 the fix passed on Android 12: the delivered link dropped with its log line twice, a new link into the restored task delivered once, the saved route and draft restored with no pre-emption, and a fresh start empty).
+`link.initial`** (the Android 12 run of 2026-11-28 found it replayed on 0.5.0-beta.0; on 2026-11-29 the fix passed on Android 12: the delivered link dropped with its log line twice, a new link into the restored task delivered once, the saved route and draft restored with no pre-emption, and a fresh start empty). The push half passed on 2026-12-06 on an API 37 emulator with real FCM sends: a tap that started a new task reached the page once, and after Home, a background kill and a launcher reopen `getInitialMessage()` returned the same message again and the host dropped it with its log line.
 The link half is exercised on the device by `packages/valence/example`; an app with a scheduled reminder
 owns the notification half.
 
