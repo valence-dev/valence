@@ -16,14 +16,13 @@ final class ValencePushMessage {
   /// envelope, but §6.4 now invites a host to supply its own transport, and a default would let one that
   /// never thought about the field turn every notification carrying `{"valence":"sync"}` into a sync.
   /// A transport states the fact; it does not get to omit it.
-  const ValencePushMessage({
-    required this.hasNotification,
-    this.id,
-    this.data = const {},
-    this.title,
-    this.body,
-    this.image,
-  });
+  const ValencePushMessage(
+      {required this.hasNotification,
+      this.id,
+      this.data = const {},
+      this.title,
+      this.body,
+      this.image});
 
   /// Whether the native envelope contains a notification, even with empty text.
   /// Used only for exact data-only sync hints; never sent over the bridge.
@@ -54,8 +53,8 @@ final class ValencePushMessage {
       'body': body,
       'image':
           uri?.scheme == 'https' && uri!.host.isNotEmpty && uri.userInfo.isEmpty
-          ? image
-          : null,
+              ? image
+              : null,
     };
   }
 }
@@ -89,7 +88,9 @@ abstract interface class ValencePushTransport {
 /// never a UI runtime or this instance.
 final class ValencePush {
   /// Creates a push service with an explicit native transport.
-  ValencePush({required this._transport, this._log = defaultValenceLogger});
+  ValencePush(
+      {required this._transport,
+      this._log = defaultValenceLogger});
 
   final ValencePushTransport _transport;
   final ValenceLogger _log;
@@ -106,10 +107,9 @@ final class ValencePush {
 
   /// Captures OS events. Does not contact Firebase for a token or prompt the user.
   /// Calling it twice attaches no duplicate listeners.
-  Future<void> start({
-    required void Function(String) emit,
-    required Future<void> Function() sync,
-  }) {
+  Future<void> start(
+      {required void Function(String) emit,
+      required Future<void> Function() sync}) {
     if (_disposed) throw StateError('push was disposed');
     if (_started) return _starting!;
     _started = true;
@@ -120,28 +120,19 @@ final class ValencePush {
 
   Future<void> _start() async {
     void onError(Object _) => _log('push: platform event unavailable');
-    _subscriptions.add(
-      _transport.received.listen((message) {
-        _event('push.received', {'message': message.toJson()});
-        if (isSyncHint(
-          message.data,
-          hasNotification: message.hasNotification,
-        )) {
-          unawaited(_runSync());
-        }
-      }, onError: onError),
-    );
-    _subscriptions.add(
-      _transport.tapped.listen((message) {
-        _tapDuringStart = true;
-        _tap(message);
-      }, onError: onError),
-    );
-    _subscriptions.add(
-      _transport.tokens.listen((token) {
-        _event('push.tokenChanged', {'token': token});
-      }, onError: onError),
-    );
+    _subscriptions.add(_transport.received.listen((message) {
+      _event('push.received', {'message': message.toJson()});
+      if (isSyncHint(message.data, hasNotification: message.hasNotification)) {
+        unawaited(_runSync());
+      }
+    }, onError: onError));
+    _subscriptions.add(_transport.tapped.listen((message) {
+      _tapDuringStart = true;
+      _tap(message);
+    }, onError: onError));
+    _subscriptions.add(_transport.tokens.listen((token) {
+      _event('push.tokenChanged', {'token': token});
+    }, onError: onError));
     try {
       final message = await _transport.initial();
       if (!_disposed && !_tapDuringStart && message != null) {
@@ -211,12 +202,12 @@ final class ValencePush {
 
   // The platform channel does not promise data-key order across processes, so sort it.
   static String _identity(ValencePushMessage message) => jsonEncode({
-    ...message.toJson(),
-    'data': {
-      for (final key in message.data.keys.toList()..sort())
-        key: message.data[key],
-    },
-  });
+        ...message.toJson(),
+        'data': {
+          for (final key in message.data.keys.toList()..sort())
+            key: message.data[key]
+        },
+      });
 
   /// Drops the launch tap a previous process in this task already delivered (§4.8).
   void discardLaunch() {
@@ -250,10 +241,9 @@ final class ValencePush {
   }
 
   /// The only accepted remote command: an exact data-only sync hint.
-  static bool isSyncHint(
-    Map<String, dynamic> data, {
-    required bool hasNotification,
-  }) => !hasNotification && data.length == 1 && data['valence'] == 'sync';
+  static bool isSyncHint(Map<String, dynamic> data,
+          {required bool hasNotification}) =>
+      !hasNotification && data.length == 1 && data['valence'] == 'sync';
 
   /// Runs in the app's top-level Firebase background callback. Never opens a UI
   /// runtime, starts a server, consumes a trial, or trusts payload-supplied config.
