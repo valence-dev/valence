@@ -35,10 +35,16 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"
           xcrun simctl install "$udid" build/ios/iphonesimulator/Runner.app
-          xcrun simctl launch --console-pty "$udid" com.getvalence.valenceExample > launch.log 2>&1 &
-          for i in $(seq 1 90); do grep -q '\[valence\] startup: complete' launch.log && break; sleep 2; done
+          xcrun simctl launch "$udid" com.getvalence.valenceExample
+          # Flutter writes debugPrint to the unified log on iOS, not to the launch console.
+          for i in $(seq 1 60); do
+            xcrun simctl spawn "$udid" log show --last 10m --style compact --predicate 'process == "Runner"' > launch.log 2>&1 || true
+            grep -q '\[valence\] startup: complete' launch.log && break
+            sleep 5
+          done
+          sleep 10
           xcrun simctl io "$udid" screenshot screenshot.png || true
-          cat launch.log
+          grep '\[valence\]' launch.log || true
           grep -q '\[valence\] startup: complete' launch.log
       - uses: actions/upload-artifact@v4
         if: always()
