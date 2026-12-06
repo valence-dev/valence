@@ -1705,21 +1705,22 @@ page's decision under §6.3 — it is the host declining to supply a third one t
 **A launch the task already delivered is not delivered again.** Android hands an Activity it recreates
 for a retained task the intent that first started that task, so after Home, a background process death
 and a launcher reopen, the launch read can return the deep link or reminder tap the previous process
-already gave its page. So when the page drains a launch link through `link.initial()` or a launch tap
-through `notify.initial()`, the host records a SHA-256 of it in the restoration envelope (field
+already gave its page. So when the page drains a launch link through `link.initial()`, a launch tap
+through `notify.initial()` or a launch push tap through `push.initial()`, the host records a SHA-256 of it in the restoration envelope (field
 `delivered`: at most 8 lowercase-hex fingerprints, never the URL or payload, because a link can carry an
 auth code; a malformed or `null` list refuses the whole envelope). One stream echo of the launch link
 that arrives after startup but before the page subscribes is the same launch intent, not a stream link. Before the pre-emption check above,
 `prepareRestoration` drops a launch link or launch tap whose fingerprint is in that list and logs
-`restoration: this task already delivered its launch <link|notification>; not replaying it`; the saved
+`restoration: this task already delivered its launch <link|notification|push tap>; not replaying it`; the saved
 route then restores normally. Anything else is delivered: a different URL or tap (including one the
 plugin reports as initial because it arrived as a new intent), a link that arrived on the stream, and
 any launch in a task whose envelope has no record — an older host, or a process that died before its
 page drained the mailbox. The fingerprints survive a seq change and an account change, because neither
 makes an old intent new. The one trade: re-tapping the *identical* URL or notification while the task
-is being restored is treated as the old one. `push.initial` is not covered yet: its slot also holds
-live pre-subscription taps, and the provider's initial-message lifetime across a process death has not
-been checked on a device.
+is being restored is treated as the old one. For push, only the message the transport's `initial()` returned counts as a launch: a tap that resumed
+the process before the page subscribed shares the `push.initial` slot but is new by definition, so it is
+never fingerprinted or dropped. The push fingerprint covers the whole wire record (id, data, title, body,
+image), so a provider that reuses an id for different content still delivers.
 
 **This is the one case where the blob outlives its route, and a route-scoped blob must say so itself.**
 Everywhere else in this section the two travel together or are dropped together, so a page could read
@@ -2908,11 +2909,11 @@ mailbox and a tapped notification captured by `Valence.open` each take the host 
 `state.restore()` still answering, with the log line naming the source and the mailbox left unconsumed,
 a reload after the pre-emption going to `/` and not to the route that was dropped, and a start carrying
 no launch tap restoring its route unchanged; **a restored task does not replay a launch it already delivered** —
-the drained launch link and tap are fingerprinted into the envelope (hashes only, capped at 8, kept
+the drained launch link, notification tap and push tap are fingerprinted into the envelope (hashes only, capped at 8, kept
 across a seq or account change, a malformed list refusing the envelope), the same launch in the next
 process is dropped with its log line while the route and draft restore with no pre-emption, a
-different link or tap in that process is still delivered and still pre-empts, a stream link is never
-discarded, and an envelope with no record keeps the old behaviour. The decision is asserted at the host's own
+different link or tap in that process is still delivered and still pre-empts, a stream link and a push tap
+that resumed the process are never discarded, and an envelope with no record keeps the old behaviour. The decision is asserted at the host's own
 `prepareRestoration` call, not through a widget-tree restart, because a restart in one process is not
 the launch under test: `ValenceApp.dispose` closes the link mailbox that a cold start refills before its
 first frame. The cold start itself is the device row below;
@@ -2921,7 +2922,7 @@ force-stop and explicit task removal start fresh, **and returning from that kill
 instead — a deep link, or a tapped reminder in an app that schedules one — opens `/` with the draft
 intact and the pre-emption line in the log, while the same kill without an intent restores its route**;
 **after a cold start from a deep link, Home → am kill → launcher reopen returns `null` from
-`link.initial`** (the Android 12 run of 2026-11-28 found it replayed on 0.5.0-beta.0; on 2026-11-29 the fix passed on Android 12: the delivered link dropped with its log line twice, a new link into the restored task delivered once, the saved route and draft restored with no pre-emption, and a fresh start empty).
+`link.initial`** (the Android 12 run of 2026-11-28 found it replayed on 0.5.0-beta.0; on 2026-11-29 the fix passed on Android 12: the delivered link dropped with its log line twice, a new link into the restored task delivered once, the saved route and draft restored with no pre-emption, and a fresh start empty). The push half passed on 2026-12-06 on an API 37 emulator with real FCM sends: a tap that started a new task reached the page once, and after Home, a background kill and a launcher reopen `getInitialMessage()` returned the same message again and the host dropped it with its log line.
 The link half is exercised on the device by `packages/valence/example`; an app with a scheduled reminder
 owns the notification half.
 

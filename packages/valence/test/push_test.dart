@@ -264,4 +264,45 @@ void main() {
     expect(events, isEmpty);
     expect(syncs, 0);
   });
+
+  test('only the message that started the process counts as a launch tap (§4.8)', () async {
+    final delivered = <String>[];
+    push.onLaunchDelivered = delivered.add;
+    final starting = push.start(emit: events.add, sync: () async => syncs++);
+    transport.taps.add(const ValencePushMessage(hasNotification: true, id: 'resume'));
+    transport.initialReply.complete(null);
+    await starting;
+    expect(push.hasInitial, isTrue);
+    expect(push.launchIdentity, isNull, reason: 'a resume tap is new by definition');
+    push.discardLaunch();
+    expect((await push.initial())!.id, 'resume', reason: 'discardLaunch keeps a resume tap');
+    expect(delivered, isEmpty);
+  });
+
+  test('a launch tap reports its identity once when the page drains it', () async {
+    final delivered = <String>[];
+    push.onLaunchDelivered = delivered.add;
+    transport.initialReply
+        .complete(const ValencePushMessage(hasNotification: true, id: 'launch'));
+    await push.start(emit: events.add, sync: () async => syncs++);
+    final identity = push.launchIdentity;
+    expect(identity, isNotNull);
+    expect((await push.initial())!.id, 'launch');
+    expect(delivered, [identity]);
+    expect(push.launchIdentity, isNull);
+  });
+
+  test('a launch identity does not depend on data key order', () async {
+    final delivered = <String>[];
+    push.onLaunchDelivered = delivered.add;
+    transport.initialReply.complete(const ValencePushMessage(
+        hasNotification: true, id: 'm', data: {'b': '2', 'a': '1'}));
+    await push.start(emit: events.add, sync: () async => syncs++);
+    await push.initial();
+    final other = ValencePush(transport: _Transport()..initialReply.complete(
+        const ValencePushMessage(hasNotification: true, id: 'm', data: {'a': '1', 'b': '2'})));
+    await other.start(emit: (_) {}, sync: () async {});
+    expect(other.launchIdentity, delivered.single);
+    await other.dispose();
+  });
 }

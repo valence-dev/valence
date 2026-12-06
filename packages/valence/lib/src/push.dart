@@ -96,6 +96,7 @@ final class ValencePush {
   final ValenceLogger _log;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   ValencePushMessage? _pendingTap;
+  bool _pendingIsLaunch = false;
   bool _live = false;
   bool _started = false;
   bool _disposed = false;
@@ -134,7 +135,10 @@ final class ValencePush {
     }, onError: onError));
     try {
       final message = await _transport.initial();
-      if (!_disposed && !_tapDuringStart && message != null) _tap(message);
+      if (!_disposed && !_tapDuringStart && message != null) {
+        _tap(message);
+        _pendingIsLaunch = _pendingTap != null;
+      }
     } catch (_) {
       _log('push: initial notification unavailable');
     }
@@ -157,6 +161,7 @@ final class ValencePush {
     } else {
       // ponytail: retain only the latest pre-subscription tap, not a durable inbox.
       _pendingTap = record;
+      _pendingIsLaunch = false;
     }
   }
 
@@ -185,12 +190,42 @@ final class ValencePush {
   /// route is still the destination the user asked for.
   bool get hasInitial => _pendingTap != null;
 
+  /// Called with the launch tap's identity when the page drains it (§4.8).
+  void Function(String identity)? onLaunchDelivered;
+
+  /// The pending tap's identity if it came from the message that started the process, else null.
+  ///
+  /// Only a launch tap can be the stale one Android replays into a restored task; a tap that resumed
+  /// this process is new by definition.
+  String? get launchIdentity =>
+      _pendingIsLaunch ? _identity(_pendingTap!) : null;
+
+  // The platform channel does not promise data-key order across processes, so sort it.
+  static String _identity(ValencePushMessage message) => jsonEncode({
+        ...message.toJson(),
+        'data': {
+          for (final key in message.data.keys.toList()..sort())
+            key: message.data[key]
+        },
+      });
+
+  /// Drops the launch tap a previous process in this task already delivered (§4.8).
+  void discardLaunch() {
+    if (!_pendingIsLaunch) return;
+    _pendingTap = null;
+    _pendingIsLaunch = false;
+  }
+
   /// Consumes the initial tap after subscriptions have been installed by the page.
   Future<ValencePushMessage?> initial() async {
     await _starting;
     _live = true;
     final result = _pendingTap;
+    if (result != null && _pendingIsLaunch) {
+      onLaunchDelivered?.call(_identity(result));
+    }
     _pendingTap = null;
+    _pendingIsLaunch = false;
     return result;
   }
 

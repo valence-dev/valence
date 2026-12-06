@@ -11,6 +11,8 @@ import 'package:valence/valence.dart';
 import 'helpers.dart';
 
 final class _Transport implements ValencePushTransport {
+  _Transport([this.launch]);
+  final ValencePushMessage? launch;
   final messages = StreamController<ValencePushMessage>.broadcast(sync: true);
   @override
   Stream<ValencePushMessage> get received => messages.stream;
@@ -19,7 +21,7 @@ final class _Transport implements ValencePushTransport {
   @override
   Stream<String> get tokens => const Stream.empty();
   @override
-  Future<ValencePushMessage?> initial() async => null;
+  Future<ValencePushMessage?> initial() async => launch;
   @override
   Future<String> permission({required bool request}) async => 'authorized';
   @override
@@ -99,5 +101,53 @@ void main() {
     expect(jsonEncode(v.state.toJson()), stateBefore);
     expect(await v.store.maxUsn('shelf', 1), 1,
         reason: 'background worker leaves the UI database open');
+  });
+
+  group('a restored task does not replay the launch push tap (contracts §4.8)', () {
+    ValencePushMessage tap(String id) => ValencePushMessage(
+        hasNotification: true, id: id, data: const {'to': '/inbox'}, title: 'New');
+
+    Future<(Valence, ValencePush, LogSpy)> launch(ValencePushMessage? message) async {
+      final key = await TestKey.create();
+      final support = await Directory.systemTemp.createTemp('valence-push-restore');
+      ValenceStore.resetCacheForTests();
+      final log = LogSpy();
+      final transport = _Transport(message);
+      addTearDown(transport.messages.close);
+      final push = ValencePush(transport: transport, log: log.call);
+      addTearDown(push.dispose);
+      final v = await Valence.open(testConfig(key),
+          supportDir: support, secure: testSecure({}), push: push, log: log.call);
+      return (v, push, log);
+    }
+
+    Future<String> firstProcess() async {
+      final (v, push, _) = await launch(tap('m-1'));
+      v.restoration.activate(7);
+      expect((await push.initial())!.id, 'm-1');
+      v.restoration.observe('http://127.0.0.1:1/draft', 'http://127.0.0.1:1');
+      return v.restoration.snapshot();
+    }
+
+    test('the same launch message is dropped and the restored route kept', () async {
+      final envelope = await firstProcess();
+      final (v, push, log) = await launch(tap('m-1'));
+      v.restoration.hydrate(envelope);
+      await v.prepareRestoration(7);
+      expect(v.launchDestination, isNull);
+      expect(await push.initial(), isNull);
+      expect(v.restoration.route, '/draft');
+      expect(log.lines.where((l) => l.contains('launch push tap; not replaying it')), hasLength(1));
+    });
+
+    test('a different launch message is still delivered', () async {
+      final envelope = await firstProcess();
+      final (v, push, log) = await launch(tap('m-2'));
+      v.restoration.hydrate(envelope);
+      await v.prepareRestoration(7);
+      expect(v.launchDestination, 'push');
+      expect((await push.initial())!.id, 'm-2');
+      expect(log.lines.where((l) => l.contains('not replaying it')), isEmpty);
+    });
   });
 }

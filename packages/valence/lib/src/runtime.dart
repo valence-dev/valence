@@ -215,9 +215,9 @@ final class Valence {
     restoration.activate(seq);
     // Android hands an Activity it recreates for a retained task the intent that first started it, so
     // after a background process death the launch link or tap may be one this task already delivered.
-    // ponytail: push is not covered; its slot mixes launch and live taps (needs a device check).
     final link = links.pendingLaunchUrl;
     final tap = _notifications?.launchIdentity;
+    final pushTap = push?.launchIdentity;
     if (link != null && restoration.wasDelivered('link:$link')) {
       links.discardLaunch();
       _log('restoration: this task already delivered its launch link; not replaying it');
@@ -225,6 +225,10 @@ final class Valence {
     if (tap != null && restoration.wasDelivered('notification:$tap')) {
       _notifications!.discardLaunch();
       _log('restoration: this task already delivered its launch notification; not replaying it');
+    }
+    if (pushTap != null && restoration.wasDelivered('push:$pushTap')) {
+      push!.discardLaunch();
+      _log('restoration: this task already delivered its launch push tap; not replaying it');
     }
     final launch = launchDestination;
     if (launch != null && restoration.route != '/') {
@@ -423,6 +427,8 @@ final class Valence {
       valence.push = push;
       if (push != null) {
         trace.start('push');
+        push.onLaunchDelivered =
+            (identity) => valence.restoration.markDelivered('push:$identity');
         await push.start(
             emit: valence.emit,
             sync: () async {
