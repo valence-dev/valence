@@ -291,4 +291,18 @@ void main() {
     expect(delivered, [identity]);
     expect(push.launchIdentity, isNull);
   });
+
+  test('a launch identity does not depend on data key order', () async {
+    final delivered = <String>[];
+    push.onLaunchDelivered = delivered.add;
+    transport.initialReply.complete(const ValencePushMessage(
+        hasNotification: true, id: 'm', data: {'b': '2', 'a': '1'}));
+    await push.start(emit: events.add, sync: () async => syncs++);
+    await push.initial();
+    final other = ValencePush(transport: _Transport()..initialReply.complete(
+        const ValencePushMessage(hasNotification: true, id: 'm', data: {'a': '1', 'b': '2'})));
+    await other.start(emit: (_) {}, sync: () async {});
+    expect(other.launchIdentity, delivered.single);
+    await other.dispose();
+  });
 }
