@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-beta.2 (2026-12-06)
+
+- No code changes in this package. The host (`valence` 0.5.0-beta.2) no longer replays a push tap that started the app after Android restarts it in the background; requires `valence` ^0.5.0-beta.2.
+
 ## 0.5.0-beta.1 (2026-11-29)
 
 - No changes in this package. Released to keep its version aligned with the other Valence runtime packages.

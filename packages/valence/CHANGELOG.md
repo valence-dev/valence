@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0-beta.2 (2026-12-06)
 
 - **Fixed: a push notification tap no longer opens its screen again after Android restarts the app in the background.** 0.5.0-beta.1 fixed this for deep links and reminder taps; push taps now get the same treatment. No host change needed.
 

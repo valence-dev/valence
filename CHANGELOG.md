@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.5.0-beta.2 (2026-12-06)
+
+A small fix release. Upgrade by bumping the four packages to 0.5.0-beta.2; no host code changes.
 
 - **Fixed: a push notification tap no longer opens its screen again after Android restarts the app in the background.** 0.5.0-beta.1 fixed this for deep links and reminder taps; push taps now get the same treatment. No host change needed.
+- **Docs:** the deep-links guide now warns that a page reading only `link.initial` misses links tapped while the app is open, and has a two-step cold/warm check.
+- **iOS (experimental and untested):** CI now also launches the example on an iPhone simulator and checks that the host starts.
 
 ## 0.5.0-beta.1 (2026-11-29)
 
