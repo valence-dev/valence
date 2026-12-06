@@ -55,6 +55,12 @@ half-written form survives a reminder tap. Nothing changes for an ordinary retur
 no tap, no pre-emption, the route restores as before. Reading the mailbox does not consume it, so
 `link.initial()` and `notify.initial()` still answer your page exactly once.
 
+**Coming back without a tap is not a tap.** When Android restores a task after killing the app in the
+background, it hands the app the intent that first opened it. Since 0.5.0-beta.1 the host remembers
+which launch link or reminder tap your page already received (and since 0.5.0-beta.2 which launch push
+tap), so that same one is dropped and logged, nothing is pre-empted, and the route the user left
+restores. A new link or tap still arrives.
+
 **Two things to know if you use both halves.** This is the one case where the blob outlives its route:
 a draft saved at `/day/X` is still returned after a tap sends you to `/day/Y`, so **if your blob only
 makes sense at one route, put that route inside the blob and check it against `location` before you
