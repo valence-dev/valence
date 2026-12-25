@@ -161,7 +161,7 @@ sync server. Use your router only after validating the app's own route identifie
 | `push.permission()` | Checks without prompting. Returns `notDetermined`, `denied`, `authorized`, or `provisional`. |
 | `push.permission({request: true})` | Requests alert/badge/sound permission. Call from an explicit user action. |
 | `push.token()` | Returns an FCM installation registration token, or null without authorization/provisional permission, or before iOS has an APNs token. Does not request permission. |
-| `push.initial()` | Consumes the latest pre-subscription tap, then enables live `push.tapped`. A second call returns null. From 0.5.0-beta.2, after Android kills the app in the background and the user reopens it, the tap that started the app is not returned again. |
+| `push.initial()` | Consumes the latest pre-subscription tap, then enables live `push.tapped`. A second call returns null. From 0.5.0-beta.2, after Android kills the app in the background and the user reopens it, the tap that started the app is not returned again. On Android, tapping a collapsed group of several notifications opens the app with no message, so this returns null; a tap on a single notification, alone or inside the expanded group, is returned. |
 
 `push.received` and `push.tapped` carry `{message}`. The message is
 `{id, data, title, body, image}`; all fields except `data` can be null.
