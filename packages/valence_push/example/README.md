@@ -17,17 +17,24 @@ import 'valence/config.g.dart';
 
 // Runs in a background isolate when a data message arrives while the app is not in front.
 @pragma('vm:entry-point')
-Future<void> pushBackgroundMessage(RemoteMessage message) => ValencePush.handleBackground(
-  message.data,
-  hasNotification: message.notification != null,
-  sync: () async { await Valence.backgroundSync(valenceConfig, kind: ValenceSyncKind.push); },
-);
+Future<void> pushBackgroundMessage(RemoteMessage message) =>
+    ValencePush.handleBackground(
+      message.data,
+      hasNotification: message.notification != null,
+      sync: () async {
+        await Valence.backgroundSync(valenceConfig, kind: ValenceSyncKind.push);
+      },
+    );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   FirebaseMessaging.onBackgroundMessage(pushBackgroundMessage);
-  final valence = await Valence.open(valenceConfig, hostBuild: 1, push: createFirebasePush());
+  final valence = await Valence.open(
+    valenceConfig,
+    hostBuild: 1,
+    push: createFirebasePush(),
+  );
   final handlers = AppHandlers(valence);
   runApp(
     MaterialApp(
