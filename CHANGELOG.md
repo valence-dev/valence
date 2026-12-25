@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`valence_push` moves to Firebase 5: `firebase_core` ^5.3.0 and `firebase_messaging` ^17.2.0** (were ^4.14.0 / ^16.7.0). Push hosts bump those two lines in their own `pubspec.yaml` along with `valence_push`; until they do, pub keeps them on `valence_push` 0.5.0. Firebase 5 needs `minSdk` 24, which Valence already requires. Valence still registers devices with FCM registration tokens, which Messaging 17 deprecates in favour of opt-in Firebase Installation IDs: leave `firebase_messaging_installation_id_enabled` unset, because turning it on makes the token API fail. No other host change. Checked on Android 17: token registration, foreground, background and killed-process sync, warm and cold taps, image notifications and sign-out. Record: [docs/push-firebase5-validation.md](docs/push-firebase5-validation.md).
+
 ## 0.5.0 (2026-12-25)
 
 **The first full release for Android.** 0.5.0 is the 0.5 line out of beta: `flutter pub add valence` and `npm create valence@latest` now install it with no prerelease version to pin. Upgrade by bumping the four packages to `^0.5.0`; no host code changes. Android is supported; iOS is experimental and untested. Valence stays pre-1.0: the security paths are fixed by the spec, and the Dart and TypeScript surfaces may still change before 1.0.

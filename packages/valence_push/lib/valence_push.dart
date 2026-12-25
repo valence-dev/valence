@@ -33,7 +33,12 @@ final class FirebasePushTransport implements ValencePushTransport {
   @override
   Stream<ValencePushMessage> get tapped =>
       FirebaseMessaging.onMessageOpenedApp.map(_message);
+  // ponytail: Messaging 17 deprecates the token API for opt-in FID
+  // registration, which changes what a host's server stores (contracts §6.4).
+  // The token API keeps working while `firebase_messaging_installation_id_enabled`
+  // stays unset; move to register()/onRegistered before FlutterFire removes it.
   @override
+  // ignore: deprecated_member_use
   Stream<String> get tokens => _messaging.onTokenRefresh;
   @override
   Future<ValencePushMessage?> initial() async {
@@ -57,6 +62,7 @@ final class FirebasePushTransport implements ValencePushTransport {
   Future<String?> token() async {
     // FlutterFire forbids token API calls on Apple before APNs registration.
     if (Platform.isIOS && await _messaging.getAPNSToken() == null) return null;
+    // ignore: deprecated_member_use
     return _messaging.getToken();
   }
 }
