@@ -60,8 +60,9 @@ The contracts §8 matrix is the package's suite, one directory up. An app does n
 ## Not a device test
 
 Separately, this example has been run on Android: seeded batch reads, two queued writes and a
-queued delete showed the same pending count in the page and SQLite. The pre-JNI dependency range resolved
-`path_provider_android` 2.2.23. Its prior local override is removed; the runtime carries the constraint.
+queued delete showed the same pending count in the page and SQLite. That run used the pre-JNI
+`path_provider_android` 2.2.23. On 2026-12-26 the example was rebuilt on 2.3.2 (JNI) and installed over
+the 2.2.23 build: it reused the same store files, and a release build read the seeded rows.
 
 A green `flutter test` is **not** evidence that the store opens on a phone: it runs on
 `sqflite_common_ffi`, which accepts pragmas that Android's `SQLiteDatabase` rejects. Android is the tested

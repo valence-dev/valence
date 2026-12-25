@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `path_provider_android` ^2.3.1 (the JNI implementation) replaces the temporary pre-JNI pin. Store paths are unchanged; checked on Android 17 by upgrading over a 2.2.23 build and with a release build. Hosts change no code; Android builds now need the NDK and CMake (downloaded by Gradle on first build).
+
 ## 0.5.0 (2026-12-25)
 
 - The 0.5 line out of beta, for Android. No API change from 0.5.0-beta.2.

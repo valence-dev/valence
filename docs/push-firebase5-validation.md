@@ -22,3 +22,21 @@ Messaging 17 delivers Android foreground messages only while Dart listens to `on
 `ValencePush.start` subscribes at startup and keeps listening, so its 60-second buffer for messages
 with no listener never came into play. Firebase no longer appears in Flutter's Kotlin Gradle plugin
 warning. Token rotation was not observed, as before.
+
+## Combined 0.5.1 run
+
+The same host rebuilt on both 0.5.1 changes: Firebase 5 / Messaging 17 and `path_provider_android` 2.3.2
+(JNI, `jni` 1.3.0; `libdartjni.so` packaged for arm64-v8a, armeabi-v7a and x86_64), installed over the
+previous build with its data.
+
+| Check | Result |
+|---|---|
+| Install over the existing app | Pass. Still signed in; `valence.db` kept its inode and `state.json` its `installId`; `seed: skipped`; first pull `since 32`, not 0 |
+| Background, process alive | Pass. `kind=push` isolate, pull 0.66 s after the send |
+| `am kill`, push-woken sync | Pass. The process started for the FCM broadcast and loaded `libdartjni.so`; `kind=push` sync, pull 1.4 s after the send |
+| Cold tap | Pass. `push.initial` returned the message |
+| JNI errors | None: no `UnsatisfiedLinkError`, `ClassNotFoundException`, `NoClassDefFoundError` or JNI check failures; crash buffer empty |
+
+Tapping a collapsed group of two notifications launched the app with no message, so `push.initial`
+was null; that is Android's group-summary behaviour, now noted in the remote-push guide. The startup
+`directories` phase takes about 90 ms with JNI (22-42 ms before); total startup stayed about 320 ms.
