@@ -2556,8 +2556,6 @@ export async function diagnose({ root, cfg, tests = false, timeout, run = runFlu
     if (r.error || r.status !== 0) throw new Error(`flutter pub deps --json failed; run flutter pub get in the host${childTail(r)}`);
     const deps = JSON.parse(r.stdout).packages;
     if (!Array.isArray(deps) || !deps.some((d) => d.name === 'valence')) throw new Error('resolved host does not depend on valence');
-    const android = deps.find((d) => d.name === 'path_provider_android');
-    if (android?.version !== '2.2.23') return `path_provider_android ${android?.version ?? 'absent'} differs from tested compatibility range >=2.2.17 <2.3.0 (expected 2.2.23)`;
   });
   const matrixPath = join(root, '.valence', 'test-matrix.json');
   let matrix = {};

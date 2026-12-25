@@ -34,8 +34,8 @@ dependencies:
   timezone: ^0.11.0
   app_badge_plus: ^1.3.5
   path_provider: ^2.1.6
-  # Temporary tested compatibility pin (U-7, scout 2026-10-21). Overrides do not propagate to apps.
-  path_provider_android: ">=2.2.17 <2.3.0"
+  # 2.3 is the JNI implementation; 2.3.0 can throw ClassNotFoundException in release builds.
+  path_provider_android: ^2.3.1
   sqflite: ^2.4.4+2
   url_launcher: ^6.3.3
   webview_flutter: ^4.14.1

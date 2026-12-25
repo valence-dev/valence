@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`path_provider_android` 2.3 (JNI).** The temporary pre-JNI pin (>=2.2.17 <2.3.0) is replaced by a `^2.3.1` floor; 2.3.1 fixes a release-mode `ClassNotFoundException` in 2.3.0. Store paths are unchanged, so existing data stays where it is: checked on Android 17 by installing a 2.3.2 build over a 2.2.23 one, and with a release build. Android builds now compile a small native library (`libdartjni.so`) with the NDK version Flutter already names by default; hosts change nothing. `doctor` no longer warns when the host resolves something other than 2.2.23.
+
 ## 0.5.0 (2026-12-25)
 
 **The first full release for Android.** 0.5.0 is the 0.5 line out of beta: `flutter pub add valence` and `npm create valence@latest` now install it with no prerelease version to pin. Upgrade by bumping the four packages to `^0.5.0`; no host code changes. Android is supported; iOS is experimental and untested. Valence stays pre-1.0: the security paths are fixed by the spec, and the Dart and TypeScript surfaces may still change before 1.0.

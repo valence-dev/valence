@@ -1343,7 +1343,7 @@ test('doctor preserves a failed Windows Flutter discovery instead of reporting a
         process: { platform: 'win32', execPath: 'node.exe', env: {} }, DEFAULT_CHILD_TIMEOUT_MS: 180_000,
         spawnSync(command, args, options) {
           calls.push({ command, args, options });
-          return command === 'where.exe' ? probe : command === 'node.exe' ? { status: 1 } : { status: 0, stdout: JSON.stringify({ packages: [{ name: 'valence' }, { name: 'path_provider_android', version: '2.2.23' }] }) };
+          return command === 'where.exe' ? probe : command === 'node.exe' ? { status: 1 } : { status: 0, stdout: JSON.stringify({ packages: [{ name: 'valence' }] }) };
         },
       });
       const rows = await diagnose({ root, cfg, tests: true, timeout: '45', run, git: () => ({ status: 128 }) });
