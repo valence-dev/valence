@@ -27,8 +27,7 @@ ValenceLifecycle valenceLifecycleFor(AppLifecycleState state) =>
       AppLifecycleState.inactive => ValenceLifecycle.inactive,
       // Android delivers hidden and then paused for one backgrounding. One transition, so one event.
       AppLifecycleState.hidden ||
-      AppLifecycleState.paused =>
-        ValenceLifecycle.background,
+      AppLifecycleState.paused => ValenceLifecycle.background,
       AppLifecycleState.detached => ValenceLifecycle.detached,
     };
 
@@ -78,8 +77,9 @@ class ValenceApp extends StatefulWidget {
 class _ValenceAppState extends State<ValenceApp>
     with WidgetsBindingObserver
     implements ValenceHostView {
-  static const _devUrl =
-      kDebugMode ? String.fromEnvironment('VALENCE_DEV_URL') : '';
+  static const _devUrl = kDebugMode
+      ? String.fromEnvironment('VALENCE_DEV_URL')
+      : '';
   static const _devMode = kDebugMode && _devUrl != '';
 
   WebViewController? _controller;
@@ -130,8 +130,8 @@ class _ValenceAppState extends State<ValenceApp>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _valence.attach(this);
-    _valence.onUpdateReady =
-        (seq) => runScript(eventScript('bundle.updateReady', {'seq': seq}));
+    _valence.onUpdateReady = (seq) =>
+        runScript(eventScript('bundle.updateReady', {'seq': seq}));
     _valence.onCheckForUpdate = _checkForUpdate;
   }
 
@@ -190,9 +190,10 @@ class _ValenceAppState extends State<ValenceApp>
       _origin = server.origin;
       if (_devMode) {
         _log(
-            'dev: serving upstream ${Uri.parse(_devUrl).origin} on ${server.origin}; '
-            'OTA checks, trials, ready commits and bundle.applyUpdate are disabled '
-            '(signed schema context ${manifest.seq})');
+          'dev: serving upstream ${Uri.parse(_devUrl).origin} on ${server.origin}; '
+          'OTA checks, trials, ready commits and bundle.applyUpdate are disabled '
+          '(signed schema context ${manifest.seq})',
+        );
       } else {
         _log('serving bundle ${manifest.seq} on ${server.origin}');
       }
@@ -205,12 +206,15 @@ class _ValenceAppState extends State<ValenceApp>
       }
       await _setTextZoom(controller);
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await controller.addJavaScriptChannel('Valence',
-          onMessageReceived: _onBridgeMessage);
+      await controller.addJavaScriptChannel(
+        'Valence',
+        onMessageReceived: _onBridgeMessage,
+      );
       // Without this, a JavaScript error during the bundle's bootstrap produces nothing at all — no log,
       // no onWebResourceError, just a dark rectangle — while the host is working correctly (§3).
       await controller.setOnConsoleMessage(
-          (m) => _log('webview[${m.level.name}] ${m.message}'));
+        (m) => _log('webview[${m.level.name}] ${m.message}'),
+      );
       await controller.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: _onNavigationRequest,
@@ -222,12 +226,14 @@ class _ValenceAppState extends State<ValenceApp>
             }
           },
           onHttpError: (e) => _log(
-              'webview http ${e.response?.statusCode} for ${e.request?.uri}'),
+            'webview http ${e.response?.statusCode} for ${e.request?.uri}',
+          ),
           onWebResourceError: _onWebResourceError,
         ),
       );
       await controller.loadRequest(
-          Uri.parse('${server.origin}${_valence.restoration.route}'));
+        Uri.parse('${server.origin}${_valence.restoration.route}'),
+      );
       if (!mounted) return;
       setState(() => _controller = controller);
       if (_pageLoaded) _publishAppearance(forceEvent: true);
@@ -253,9 +259,12 @@ class _ValenceAppState extends State<ValenceApp>
     unawaited(_checkForUpdate());
     unawaited(_syncNow());
     _updateTicker = Timer.periodic(
-        _valence.config.updateInterval, (_) => unawaited(_checkForUpdate()));
-    _connectivity =
-        Connectivity().onConnectivityChanged.listen(_onConnectivity);
+      _valence.config.updateInterval,
+      (_) => unawaited(_checkForUpdate()),
+    );
+    _connectivity = Connectivity().onConnectivityChanged.listen(
+      _onConnectivity,
+    );
     // The stream is not guaranteed to report the current state, so without this a page that asks
     // `app.state()` on a cold start reads the optimistic default rather than an answer (§4.6).
     // ponytail: Android does replay the current state on subscribe, so a cold start runs one extra
@@ -310,7 +319,9 @@ class _ValenceAppState extends State<ValenceApp>
       // §3 Logs allows the fact, not the payload.
       if (!_loggedStoreUpdateDrop) {
         _loggedStoreUpdateDrop = true;
-        _log('bridge: dropping messages, a store update is required (§2.5); calls will not be answered');
+        _log(
+          'bridge: dropping messages, a store update is required (§2.5); calls will not be answered',
+        );
       }
       return;
     }
@@ -455,14 +466,18 @@ class _ValenceAppState extends State<ValenceApp>
     _stopReadyTimer();
     final controller = _controller;
     if (controller == null || _origin.isEmpty) {
-      _log('webview: the content process died before there was a page to '
-          'reload; the launch in flight will report its own failure');
+      _log(
+        'webview: the content process died before there was a page to '
+        'reload; the launch in flight will report its own failure',
+      );
       return;
     }
     _pageLoaded = false;
     if (_rendererReloads >= _maxRendererReloads) {
-      _log('webview: the content process died again after $_rendererReloads '
-          'reloads; releasing the WebView so the device can reclaim it');
+      _log(
+        'webview: the content process died again after $_rendererReloads '
+        'reloads; releasing the WebView so the device can reclaim it',
+      );
       // The same reason the mid-session store block clears this: a device that ran out of memory is
       // not a failed trial on the next UI start. Left set, step 2 of §2.4 reads `serving == trial` as
       // "the process died while serving a trial" and spends a strike — twice, and a healthy release is
@@ -475,16 +490,19 @@ class _ValenceAppState extends State<ValenceApp>
           // is what actually gives the memory back.
           _controller = null;
           _error = StateError(
-              'The WebView content process was killed $_maxRendererReloads times. '
-              'The device is out of memory; reopen the app.');
+            'The WebView content process was killed $_maxRendererReloads times. '
+            'The device is out of memory; reopen the app.',
+          );
         });
       }
       return;
     }
     _rendererReloads++;
     final target = Uri.parse('$_origin${_valence.restoration.route}');
-    _log('webview: the content process died; reloading $target '
-        '($_rendererReloads of $_maxRendererReloads), counting no trial failure');
+    _log(
+      'webview: the content process died; reloading $target '
+      '($_rendererReloads of $_maxRendererReloads), counting no trial failure',
+    );
     await controller.loadRequest(target);
   }
 
@@ -518,7 +536,8 @@ class _ValenceAppState extends State<ValenceApp>
       return;
     }
     _log(
-        'ready: app.ready did not arrive within ${_valence.config.readyTimeout.inSeconds}s for trial $trial');
+      'ready: app.ready did not arrive within ${_valence.config.readyTimeout.inSeconds}s for trial $trial',
+    );
     // The decision to give up is made by the guard above, so the whole state transition happens here,
     // with no `await` in between, and it is **persisted** here. Everything below yields:
     // `blockCacheWrites` is `async` and so returns to the event loop even with nothing to drain, while
@@ -549,8 +568,10 @@ class _ValenceAppState extends State<ValenceApp>
       // document coming to release the refusal. Caught so that the one state nobody can see from the
       // page says so in the log — an unhandled error from a periodic timer names neither the rollback
       // nor the bundle it could not serve.
-      _log('rollback: serving current after the given-up trial $trial failed: '
-          '$e; the page stays on screen and data.cache stays closed');
+      _log(
+        'rollback: serving current after the given-up trial $trial failed: '
+        '$e; the page stays on screen and data.cache stays closed',
+      );
     }
   }
 
@@ -580,7 +601,8 @@ class _ValenceAppState extends State<ValenceApp>
     // marked the bundle bad. Without the `trial != null` half, `null == null` would commit `current = null`.
     if (trial == null || state.serving != trial) {
       _log(
-          'ready: app.ready from a page that is not serving a trial; nothing to commit');
+        'ready: app.ready from a page that is not serving a trial; nothing to commit',
+      );
       return;
     }
     // And only from a document belonging to the bundle those fields name. They identify the trial by
@@ -593,14 +615,17 @@ class _ValenceAppState extends State<ValenceApp>
     // nothing stops it in between — so the swap counter does, which is the same mechanism §5.5.1 uses to
     // tell a rollback's own document from any other page start.
     if (_startedAtSwap != _swaps) {
-      _log('ready: app.ready for trial $trial from a document that predates its swap; '
-          'nothing to commit until the bundle is on screen');
+      _log(
+        'ready: app.ready for trial $trial from a document that predates its swap; '
+        'nothing to commit until the bundle is on screen',
+      );
       return;
     }
     final manifest = _valence.manifest;
     if (manifest == null || manifest.seq != trial) {
       _log(
-          'ready: app.ready for trial $trial but the served manifest is ${manifest?.seq}; not committing');
+        'ready: app.ready for trial $trial but the served manifest is ${manifest?.seq}; not committing',
+      );
       return;
     }
     _stopReadyTimer();
@@ -620,7 +645,8 @@ class _ValenceAppState extends State<ValenceApp>
     if (_buffered.length > _maxBuffered) {
       _buffered.removeAt(0);
       _log(
-          'event: the buffer is full at $_maxBuffered; dropping the oldest undelivered event');
+        'event: the buffer is full at $_maxBuffered; dropping the oldest undelivered event',
+      );
     }
   }
 
@@ -745,7 +771,8 @@ class _ValenceAppState extends State<ValenceApp>
     if (!mounted) return;
     if (permissions.isNotEmpty) {
       runScript(
-          eventScript('permissions.changed', {'permissions': permissions}));
+        eventScript('permissions.changed', {'permissions': permissions}),
+      );
     }
     runScript(eventScript('app.resumed', const <String, Object?>{}));
     unawaited(_checkForUpdate());
@@ -762,7 +789,8 @@ class _ValenceAppState extends State<ValenceApp>
     if (server == null) return;
     if (await _isOurServerAlive(server)) return;
     _log(
-        'resume: the loopback socket was reclaimed; rebinding port ${server.port}');
+      'resume: the loopback socket was reclaimed; rebinding port ${server.port}',
+    );
     await server.close();
     final manifest = _valence.manifest;
     if (manifest == null) return;
@@ -784,18 +812,23 @@ class _ValenceAppState extends State<ValenceApp>
       // did not own yet — leaving the user on "cannot open page" for the rest of the session, because
       // the liveness probe succeeds from here on and nothing reloads again (§3, "Renderer loss").
       if (!_pageLoaded) {
-        _log('resume: reclaimed port ${rebound.port} with no page loaded; '
-            'reloading it on the kept nonce');
+        _log(
+          'resume: reclaimed port ${rebound.port} with no page loaded; '
+          'reloading it on the kept nonce',
+        );
         await _controller?.loadRequest(
-            Uri.parse('${rebound.origin}${_valence.restoration.route}'));
+          Uri.parse('${rebound.origin}${_valence.restoration.route}'),
+        );
         return;
       }
       _log(
-          'resume: reclaimed port ${rebound.port}, keeping the nonce and the page');
+        'resume: reclaimed port ${rebound.port}, keeping the nonce and the page',
+      );
       return;
     }
     _log(
-        'resume: could not reclaim port ${server.port}; moved to ${rebound.port} and reloading');
+      'resume: could not reclaim port ${server.port}; moved to ${rebound.port} and reloading',
+    );
     _pageLoaded = false;
     await _controller?.loadRequest(Uri.parse(rebound.origin));
   }
@@ -803,8 +836,9 @@ class _ValenceAppState extends State<ValenceApp>
   Future<bool> _isOurServerAlive(ValenceServer server) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
     try {
-      final req =
-          await client.getUrl(Uri.parse('${server.origin}/_host/alive'));
+      final req = await client.getUrl(
+        Uri.parse('${server.origin}/_host/alive'),
+      );
       final res = await req.close();
       await res.drain<void>();
       return res.headers.value('x-valence') == 'alive';
@@ -838,8 +872,8 @@ class _ValenceAppState extends State<ValenceApp>
   /// The lock is deliberately held across `_start()`, which means `_armTriggers`'s own first check is
   /// joined rather than run again on the withdrawal path. That check would be a few hundred milliseconds
   /// behind the one that just discovered the withdrawal, and the ticker asks again anyway.
-  Future<void> _checkForUpdate() =>
-      _updateCheck ??= _runUpdateCheck().whenComplete(() => _updateCheck = null);
+  Future<void> _checkForUpdate() => _updateCheck ??= _runUpdateCheck()
+      .whenComplete(() => _updateCheck = null);
 
   Future<void>? _updateCheck;
 
@@ -895,7 +929,8 @@ class _ValenceAppState extends State<ValenceApp>
   // ---------------------------------------------------------------------------
 
   ValenceAppearance _systemAppearance() => ValenceAppearance.fromMediaQuery(
-      MediaQueryData.fromView(View.of(context)));
+    MediaQueryData.fromView(View.of(context)),
+  );
 
   Future<void> _setTextZoom(WebViewController controller) async {
     if (!mounted) return;
@@ -916,14 +951,20 @@ class _ValenceAppState extends State<ValenceApp>
     }
     final controller = _controller;
     if (controller != null) {
-      unawaited(_setTextZoom(controller)
-          .catchError((Object e) => _log('layout: text zoom failed: $e')));
+      unawaited(
+        _setTextZoom(controller)
+            .catchError((Object e) => _log('layout: text zoom failed: $e')),
+      );
       if (_pageLoaded) {
-        runScript(next.script(
-          scaleRootFont: Platform.isIOS,
-          emitEvent:
-              forceEvent || previous == null || !next.samePreferences(previous),
-        ));
+        runScript(
+          next.script(
+            scaleRootFont: Platform.isIOS,
+            emitEvent:
+                forceEvent ||
+                previous == null ||
+                !next.samePreferences(previous),
+          ),
+        );
       }
     }
   }
@@ -974,7 +1015,9 @@ class _ValenceAppState extends State<ValenceApp>
       (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: const Color(0x00000000),
         systemNavigationBarColor: const Color(0x00000000),
-        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
       );
 
   Widget _surface(BuildContext context, Widget child) {
@@ -1003,51 +1046,59 @@ class _ValenceAppState extends State<ValenceApp>
   }
 
   Widget _button(String label, VoidCallback onTap) => Semantics(
-        button: true,
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            margin: const EdgeInsets.only(top: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFF8A919E)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(label),
-          ),
+    button: true,
+    child: GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFF8A919E)),
+          borderRadius: BorderRadius.circular(8),
         ),
-      );
+        child: Text(label),
+      ),
+    ),
+  );
 
   Widget _buildHost(BuildContext context) {
     if (!_devMode && _valence.updater.storeUpdateRequired) {
       return _surface(
         context,
-        Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Update required',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 16),
-          const Text(
-              'Install the latest version from the store to continue. Your saved data stays on this device.'),
-          if (_storeMessage != null) ...[
-            const SizedBox(height: 12),
-            Text(_storeMessage!),
-          ],
-          const SizedBox(height: 4),
-          if (_valence.storeUrl != null)
-            _button('Open store', () async {
-              try {
-                await _valence.openStore();
-              } on Object catch (e) {
-                _log('update: store could not open: $e');
-                if (mounted) {
-                  setState(() =>
-                      _storeMessage = 'Could not open the store. Try again.');
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Update required',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Install the latest version from the store to continue. Your saved data stays on this device.',
+            ),
+            if (_storeMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(_storeMessage!),
+            ],
+            const SizedBox(height: 4),
+            if (_valence.storeUrl != null)
+              _button('Open store', () async {
+                try {
+                  await _valence.openStore();
+                } on Object catch (e) {
+                  _log('update: store could not open: $e');
+                  if (mounted) {
+                    setState(
+                      () => _storeMessage =
+                          'Could not open the store. Try again.',
+                    );
+                  }
                 }
-              }
-            }),
-          _button('Check again', _checkForUpdate),
-        ]),
+              }),
+            _button('Check again', _checkForUpdate),
+          ],
+        ),
       );
     }
     final error = _error;
@@ -1084,8 +1135,9 @@ class _ValenceAppState extends State<ValenceApp>
         // What Scaffold's resizeToAvoidBottomInset did: keep the page above the keyboard, so a
         // focused input is not hidden behind it.
         child: Padding(
-          padding:
-              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
           child: WebViewWidget(controller: controller),
         ),
       ),

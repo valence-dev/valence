@@ -21,8 +21,10 @@ const valencePermissionKinds = {
 /// Platform seam for permission dialogs. An implementation must never prompt in [check].
 abstract interface class ValencePermissionBackend {
   /// Uses permission_handler on Android and experimental iOS.
-  factory ValencePermissionBackend.native({String? platform, Future<int> Function()? androidSdk}) =
-      _NativePermissions;
+  factory ValencePermissionBackend.native({
+    String? platform,
+    Future<int> Function()? androidSdk,
+  }) = _NativePermissions;
 
   /// Reads an OS status without prompting.
   Future<String> check(String kind);
@@ -36,15 +38,20 @@ abstract interface class ValencePermissionBackend {
 
 final class _NativePermissions implements ValencePermissionBackend {
   _NativePermissions({String? platform, Future<int> Function()? androidSdk})
-      : _platform = platform ?? Platform.operatingSystem,
-        _androidSdk = androidSdk ?? (() async => (await DeviceInfoPlugin().androidInfo).version.sdkInt);
+    : _platform = platform ?? Platform.operatingSystem,
+      _androidSdk =
+          androidSdk ??
+          (() async => (await DeviceInfoPlugin().androidInfo).version.sdkInt);
 
   final String _platform;
   final Future<int> Function() _androidSdk;
 
   void _supported() {
     if (_platform != 'android' && _platform != 'ios') {
-      throw BridgeError(BridgeErrorCode.unsupported, 'permissions require Android or iOS');
+      throw BridgeError(
+        BridgeErrorCode.unsupported,
+        'permissions require Android or iOS',
+      );
     }
   }
 
@@ -57,43 +64,69 @@ final class _NativePermissions implements ValencePermissionBackend {
       'notifications' => [native.Permission.notification],
       'contacts' => [native.Permission.contacts],
       'microphone' => [native.Permission.microphone],
-      'photos' => [sdk != null && sdk < 33 ? native.Permission.storage : native.Permission.photos],
-      'bluetooth' => sdk == null
-          ? [native.Permission.bluetooth]
-          : sdk < 31
-              ? [native.Permission.locationWhenInUse]
-              : [native.Permission.bluetoothScan, native.Permission.bluetoothConnect],
+      'photos' => [
+        sdk != null && sdk < 33
+            ? native.Permission.storage
+            : native.Permission.photos,
+      ],
+      'bluetooth' =>
+        sdk == null
+            ? [native.Permission.bluetooth]
+            : sdk < 31
+            ? [native.Permission.locationWhenInUse]
+            : [
+                native.Permission.bluetoothScan,
+                native.Permission.bluetoothConnect,
+              ],
       _ => throw BridgeError(BridgeErrorCode.params, 'unknown permission kind'),
     };
   }
 
   String _status(native.PermissionStatus status) => switch (status) {
-        native.PermissionStatus.provisional => 'limited',
-        _ => status.name,
-      };
+    native.PermissionStatus.provisional => 'limited',
+    _ => status.name,
+  };
 
   String _combined(Iterable<native.PermissionStatus> statuses) {
     final names = statuses.map(_status).toSet();
-    return ['restricted', 'permanentlyDenied', 'denied', 'limited', 'granted'].firstWhere(names.contains);
+    return [
+      'restricted',
+      'permanentlyDenied',
+      'denied',
+      'limited',
+      'granted',
+    ].firstWhere(names.contains);
   }
 
   @override
   Future<String> check(String kind) async {
     final permissions = await _permissions(kind);
-    final status = _combined(await Future.wait(permissions.map((p) => p.status)));
+    final status = _combined(
+      await Future.wait(permissions.map((p) => p.status)),
+    );
     // Android cannot distinguish never-requested / Ask every time / permanent denial on a check.
     // Older plugin versions infer permanence from request history; do not expose that guess.
-    return _platform == 'android' && status == 'permanentlyDenied' ? 'denied' : status;
+    return _platform == 'android' && status == 'permanentlyDenied'
+        ? 'denied'
+        : status;
   }
 
   @override
-  Future<String> request(String kind, {required bool Function() isForeground}) async {
+  Future<String> request(
+    String kind, {
+    required bool Function() isForeground,
+  }) async {
     final permissions = await _permissions(kind);
     if (!isForeground()) {
-      throw BridgeError(BridgeErrorCode.denied, 'permission prompts require a foreground host');
+      throw BridgeError(
+        BridgeErrorCode.denied,
+        'permission prompts require a foreground host',
+      );
     }
     final result = await permissions.request();
-    return _combined(permissions.map((p) => result[p] ?? native.PermissionStatus.denied));
+    return _combined(
+      permissions.map((p) => result[p] ?? native.PermissionStatus.denied),
+    );
   }
 
   @override
@@ -111,8 +144,8 @@ final class ValencePermissions {
     required this._isForeground,
     ValencePermissionBackend? backend,
     this._log = defaultValenceLogger,
-  })  : kinds = Set.unmodifiable(kinds),
-        _backend = backend ?? ValencePermissionBackend.native() {
+  }) : kinds = Set.unmodifiable(kinds),
+       _backend = backend ?? ValencePermissionBackend.native() {
     if (!valencePermissionKinds.containsAll(kinds)) {
       throw ArgumentError.value(kinds, 'kinds', 'unknown permission kind');
     }
@@ -134,16 +167,25 @@ final class ValencePermissions {
 
   void _allowed(String kind) {
     if (!valencePermissionKinds.contains(kind)) {
-      throw BridgeError(BridgeErrorCode.params, 'unknown permission kind "$kind"');
+      throw BridgeError(
+        BridgeErrorCode.params,
+        'unknown permission kind "$kind"',
+      );
     }
     if (!kinds.contains(kind)) {
-      throw BridgeError(BridgeErrorCode.denied, 'permission "$kind" is not enabled in this store build');
+      throw BridgeError(
+        BridgeErrorCode.denied,
+        'permission "$kind" is not enabled in this store build',
+      );
     }
   }
 
   void _foreground() {
     if (!_isForeground()) {
-      throw BridgeError(BridgeErrorCode.denied, 'permission prompts require a foreground host');
+      throw BridgeError(
+        BridgeErrorCode.denied,
+        'permission prompts require a foreground host',
+      );
     }
   }
 
@@ -159,7 +201,10 @@ final class ValencePermissions {
     _foreground();
     return _serial(() async {
       _foreground();
-      return _observed[kind] = await _backend.request(kind, isForeground: _isForeground);
+      return _observed[kind] = await _backend.request(
+        kind,
+        isForeground: _isForeground,
+      );
     });
   }
 
@@ -173,7 +218,8 @@ final class ValencePermissions {
   }
 
   /// Baselines startup or returns changed kinds on resume, without any prompt.
-  Future<List<Map<String, String>>> refresh({bool baseline = false}) => _serial(() async {
+  Future<List<Map<String, String>>> refresh({bool baseline = false}) =>
+      _serial(() async {
         final changes = <Map<String, String>>[];
         for (final kind in kinds) {
           try {

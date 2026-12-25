@@ -15,7 +15,8 @@ final class ValenceDevProxy {
         upstream.hasFragment ||
         (upstream.path.isNotEmpty && upstream.path != '/')) {
       throw ArgumentError(
-          'VALENCE_DEV_URL must be an HTTP(S) origin without credentials');
+        'VALENCE_DEV_URL must be an HTTP(S) origin without credentials',
+      );
     }
     _client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   }
@@ -41,9 +42,15 @@ final class ValenceDevProxy {
       ..set('upgrade', 'websocket')
       ..set('sec-websocket-version', '13')
       ..set('sec-websocket-key', key);
-    if (protocols.isNotEmpty) request.headers.set('sec-websocket-protocol', protocols.join(', '));
+    if (protocols.isNotEmpty) {
+      request.headers.set('sec-websocket-protocol', protocols.join(', '));
+    }
     final response = await request.close().timeout(const Duration(seconds: 15));
-    final expected = base64Encode(sha1.convert(utf8.encode('${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11')).bytes);
+    final expected = base64Encode(
+      sha1
+          .convert(utf8.encode('${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11'))
+          .bytes,
+    );
     final protocol = response.headers.value('sec-websocket-protocol');
     if (response.statusCode != HttpStatus.switchingProtocols ||
         response.headers.value('upgrade')?.toLowerCase() != 'websocket' ||
@@ -52,7 +59,11 @@ final class ValenceDevProxy {
       await response.drain<void>();
       throw const WebSocketException('development WebSocket handshake refused');
     }
-    return WebSocket.fromUpgradedSocket(await response.detachSocket(), serverSide: false, protocol: protocol);
+    return WebSocket.fromUpgradedSocket(
+      await response.detachSocket(),
+      serverSide: false,
+      protocol: protocol,
+    );
   }
 
   Future<void> handle(HttpRequest req, String nonce) async {
@@ -62,17 +73,28 @@ final class ValenceDevProxy {
       return;
     }
     final target = upstream.replace(
-        path: req.uri.path, query: req.uri.hasQuery ? req.uri.query : null);
+      path: req.uri.path,
+      query: req.uri.hasQuery ? req.uri.query : null,
+    );
     if (WebSocketTransformer.isUpgradeRequest(req)) {
-      final remote = await _connect(target,
-          req.headers.value('sec-websocket-protocol')?.split(',').map((p) => p.trim()).toList() ?? []);
+      final remote = await _connect(
+        target,
+        req.headers
+                .value('sec-websocket-protocol')
+                ?.split(',')
+                .map((p) => p.trim())
+                .toList() ??
+            [],
+      );
       final WebSocket local;
       try {
-        local = await WebSocketTransformer.upgrade(req,
-            protocolSelector: (protocols) =>
-                remote.protocol != null && protocols.contains(remote.protocol)
-                    ? remote.protocol
-                    : null);
+        local = await WebSocketTransformer.upgrade(
+          req,
+          protocolSelector: (protocols) =>
+              remote.protocol != null && protocols.contains(remote.protocol)
+              ? remote.protocol
+              : null,
+        );
       } on Object {
         await remote.close();
         rethrow;
@@ -101,8 +123,10 @@ final class ValenceDevProxy {
     req.response.statusCode = response.statusCode;
     req.response.headers
       ..set('cache-control', 'no-store')
-      ..set('content-security-policy',
-          "frame-src 'none'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'")
+      ..set(
+        'content-security-policy',
+        "frame-src 'none'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'",
+      )
       ..set('x-content-type-options', 'nosniff');
     final type = response.headers.contentType;
     if (type != null) req.response.headers.contentType = type;
@@ -120,8 +144,14 @@ final class ValenceDevProxy {
       final tag =
           '<meta name="valence-nonce" content="${const HtmlEscape().convert(nonce)}">';
       final html = utf8.decode(bytes);
-      final head = RegExp(r'<head\b[^>]*>', caseSensitive: false).firstMatch(html);
-      final doctype = RegExp(r'^\s*<!doctype\b[^>]*>', caseSensitive: false).firstMatch(html);
+      final head = RegExp(
+        r'<head\b[^>]*>',
+        caseSensitive: false,
+      ).firstMatch(html);
+      final doctype = RegExp(
+        r'^\s*<!doctype\b[^>]*>',
+        caseSensitive: false,
+      ).firstMatch(html);
       final at = head?.end ?? doctype?.end ?? 0;
       req.response.add(utf8.encode(html.replaceRange(at, at, tag)));
     } else {

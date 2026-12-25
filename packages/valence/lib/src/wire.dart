@@ -68,34 +68,48 @@ final class BridgeError implements Exception {
 
 /// Decodes a JSON object, or throws `E_PARAMS`. Used by generated code.
 Map<String, Object?> decodeObject(Object? v, String f) =>
-    v is Map<String, Object?> ? v : throw BridgeError(BridgeErrorCode.params, '$f: expected an object');
+    v is Map<String, Object?>
+    ? v
+    : throw BridgeError(BridgeErrorCode.params, '$f: expected an object');
 
 /// Rejects any field the schema does not declare. Used by generated code.
 void decodeKeys(Map<String, Object?> m, Set<String> allowed, String f) {
   for (final k in m.keys) {
-    if (!allowed.contains(k)) throw BridgeError(BridgeErrorCode.params, '$f.$k: unknown field');
+    if (!allowed.contains(k)) {
+      throw BridgeError(BridgeErrorCode.params, '$f.$k: unknown field');
+    }
   }
 }
 
 /// Decodes a JSON string, or throws `E_PARAMS`. Used by generated code.
-String decodeString(Object? v, String f) =>
-    v is String ? v : throw BridgeError(BridgeErrorCode.params, '$f: expected a string');
+String decodeString(Object? v, String f) => v is String
+    ? v
+    : throw BridgeError(BridgeErrorCode.params, '$f: expected a string');
 
 /// Decodes a JSON integer, or throws `E_PARAMS`. Used by generated code.
-int decodeInt(Object? v, String f) =>
-    v is int ? v : throw BridgeError(BridgeErrorCode.params, '$f: expected an int');
+int decodeInt(Object? v, String f) => v is int
+    ? v
+    : throw BridgeError(BridgeErrorCode.params, '$f: expected an int');
 
 /// Decodes a JSON number, or throws `E_PARAMS`. Used by generated code.
-num decodeNum(Object? v, String f) =>
-    v is num ? v : throw BridgeError(BridgeErrorCode.params, '$f: expected a number');
+num decodeNum(Object? v, String f) => v is num
+    ? v
+    : throw BridgeError(BridgeErrorCode.params, '$f: expected a number');
 
 /// Decodes a JSON boolean, or throws `E_PARAMS`. Used by generated code.
-bool decodeBool(Object? v, String f) =>
-    v is bool ? v : throw BridgeError(BridgeErrorCode.params, '$f: expected a bool');
+bool decodeBool(Object? v, String f) => v is bool
+    ? v
+    : throw BridgeError(BridgeErrorCode.params, '$f: expected a bool');
 
 /// Decodes a JSON list, naming the failing index. Used by generated code.
-List<T> decodeListOf<T>(Object? v, String f, T Function(Object? e, String p) each) {
-  if (v is! List) throw BridgeError(BridgeErrorCode.params, '$f: expected a list');
+List<T> decodeListOf<T>(
+  Object? v,
+  String f,
+  T Function(Object? e, String p) each,
+) {
+  if (v is! List) {
+    throw BridgeError(BridgeErrorCode.params, '$f: expected a list');
+  }
   return [for (var i = 0; i < v.length; i++) each(v[i], '$f[$i]')];
 }
 
@@ -124,20 +138,30 @@ String replyOk(Object? id, Object? v) {
 
 /// Encodes a failed reply. Used by generated code.
 String replyError(Object? id, String code, String message) {
-  final s = _escapeScriptSeparators(jsonEncode({'id': id, 'ok': false, 'e': {'code': code, 'message': message}}));
+  final s = _escapeScriptSeparators(
+    jsonEncode({
+      'id': id,
+      'ok': false,
+      'e': {'code': code, 'message': message},
+    }),
+  );
   if (utf8.encode(s).length <= maxMessageBytes) return s;
   // A malformed request can supply an arbitrary id before the nonce check.
   // Preserve only finite numeric correlation ids in the bounded fallback.
   return jsonEncode({
     'id': id is num && id.isFinite ? id : null,
     'ok': false,
-    'e': {'code': BridgeErrorCode.tooLarge, 'message': 'error reply is over the $maxMessageBytes byte bridge cap'},
+    'e': {
+      'code': BridgeErrorCode.tooLarge,
+      'message': 'error reply is over the $maxMessageBytes byte bridge cap',
+    },
   });
 }
 
 /// Builds the script that delivers one event to the page. Used by generated code.
-String eventScript(String name, Object? payload) =>
-    _escapeScriptSeparators('window.__valence&&window.__valence.e(${jsonEncode(name)},${jsonEncode(payload)})');
+String eventScript(String name, Object? payload) => _escapeScriptSeparators(
+  'window.__valence&&window.__valence.e(${jsonEncode(name)},${jsonEncode(payload)})',
+);
 
 /// Whether [script] is something [eventScript] could have produced.
 ///
@@ -149,7 +173,9 @@ bool isEventScript(String script) {
   const prefix = 'window.__valence&&window.__valence.e(';
   if (!script.startsWith(prefix) || !script.endsWith(')')) return false;
   try {
-    final args = jsonDecode('[${script.substring(prefix.length, script.length - 1)}]');
+    final args = jsonDecode(
+      '[${script.substring(prefix.length, script.length - 1)}]',
+    );
     return args is List && args.length == 2 && args.first is String;
   } catch (_) {
     return false; // Not valid JSON arguments, so not a generated builder's output.
@@ -157,6 +183,8 @@ bool isEventScript(String script) {
 }
 
 /// Wraps a reply from the generated `bridgeDispatch` in the script the host passes to `runJavaScript`.
-String bridgeReplyScript(String reply) => _escapeScriptSeparators('window.__valence&&window.__valence.r($reply)');
+String bridgeReplyScript(String reply) =>
+    _escapeScriptSeparators('window.__valence&&window.__valence.r($reply)');
 
-String _escapeScriptSeparators(String script) => script.replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');
+String _escapeScriptSeparators(String script) =>
+    script.replaceAll('\u2028', r'\u2028').replaceAll('\u2029', r'\u2029');

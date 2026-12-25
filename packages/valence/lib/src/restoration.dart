@@ -71,7 +71,9 @@ final class ValenceRestoration extends ChangeNotifier {
     final encoded = value == null ? null : jsonEncode(value);
     if (encoded != null && utf8.encode(encoded).length > 65536) {
       throw const BridgeError(
-          BridgeErrorCode.params, 'state.save exceeds 65536 UTF-8 bytes');
+        BridgeErrorCode.params,
+        'state.save exceeds 65536 UTF-8 bytes',
+      );
     }
     _json = encoded;
     notifyListeners();
@@ -150,12 +152,12 @@ final class ValenceRestoration extends ChangeNotifier {
 
   /// Internal OS restoration envelope. The origin and nonce are never included.
   String snapshot() => jsonEncode({
-        'seq': _seq,
-        'route': _route,
-        'json': _json,
-        'account': _account,
-        if (_delivered.isNotEmpty) 'delivered': _delivered,
-      });
+    'seq': _seq,
+    'route': _route,
+    'json': _json,
+    'account': _account,
+    if (_delivered.isNotEmpty) 'delivered': _delivered,
+  });
 
   /// Validates OS data as untrusted input before it can influence navigation.
   ///
@@ -192,9 +194,9 @@ final class ValenceRestoration extends ChangeNotifier {
     String route,
     String? json,
     String? account,
-    List<String> delivered
-  })? _decode(
-      String? snapshot) {
+    List<String> delivered,
+  })?
+  _decode(String? snapshot) {
     if (snapshot == null || utf8.encode(snapshot).length > 450000) return null;
     try {
       final data = jsonDecode(snapshot);
@@ -216,12 +218,14 @@ final class ValenceRestoration extends ChangeNotifier {
         return null;
       }
       if (blob != null) jsonDecode(blob as String);
-      final delivered =
-          data.containsKey('delivered') ? data['delivered'] : const <Object?>[];
+      final delivered = data.containsKey('delivered')
+          ? data['delivered']
+          : const <Object?>[];
       if (delivered is! List ||
           delivered.length > 8 ||
-          delivered.any((f) =>
-              f is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(f))) {
+          delivered.any(
+            (f) => f is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(f),
+          )) {
         return null;
       }
       return (
@@ -241,11 +245,12 @@ final class ValenceRestoration extends ChangeNotifier {
 /// Bridges the task-local model to Flutter's native restoration bucket.
 class ValenceRestorationScope extends StatefulWidget {
   /// Internal host wiring; [onReady] runs after OS data has arrived.
-  const ValenceRestorationScope(
-      {required this.model,
-      required this.onReady,
-      required this.child,
-      super.key});
+  const ValenceRestorationScope({
+    required this.model,
+    required this.onReady,
+    required this.child,
+    super.key,
+  });
 
   /// The runtime's UI model.
   final ValenceRestoration model;

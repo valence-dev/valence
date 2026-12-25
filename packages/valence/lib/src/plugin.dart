@@ -18,7 +18,10 @@ abstract interface class ValencePlugin {
 
   /// Called after nonce and strict parameter validation by generated dispatch.
   Future<Object?> invoke(
-      Valence valence, String method, Map<String, Object?> params);
+    Valence valence,
+    String method,
+    Map<String, Object?> params,
+  );
 }
 
 /// Routes generated delegations to a fixed snapshot of installed native plugins.
@@ -31,7 +34,10 @@ final class ValencePluginRegistry {
       if (!_namespace.hasMatch(namespace) ||
           reservedNamespaces.contains(namespace)) {
         throw ArgumentError.value(
-            namespace, 'namespace', 'invalid or reserved plugin namespace');
+          namespace,
+          'namespace',
+          'invalid or reserved plugin namespace',
+        );
       }
       if (!_namespaces.add(namespace)) {
         throw ArgumentError('duplicate plugin namespace $namespace');
@@ -39,7 +45,10 @@ final class ValencePluginRegistry {
       for (final method in plugin.methods) {
         if (!method.startsWith('$namespace.') || !_method.hasMatch(method)) {
           throw ArgumentError.value(
-              method, 'method', 'must be scoped to $namespace');
+            method,
+            'method',
+            'must be scoped to $namespace',
+          );
         }
         if (_handlers.containsKey(method)) {
           throw ArgumentError('duplicate plugin method $method');
@@ -57,16 +66,19 @@ final class ValencePluginRegistry {
     Set<String> requiredMethods = const {},
   }) {
     final registry = ValencePluginRegistry(plugins);
-    final missingNamespaces =
-        requiredNamespaces.difference(registry._namespaces);
-    final missingMethods =
-        requiredMethods.difference(registry._handlers.keys.toSet());
+    final missingNamespaces = requiredNamespaces.difference(
+      registry._namespaces,
+    );
+    final missingMethods = requiredMethods.difference(
+      registry._handlers.keys.toSet(),
+    );
     if (missingNamespaces.isNotEmpty || missingMethods.isNotEmpty) {
       throw StateError(
-          'Native plugin registration does not match the generated schema: '
-          'missing namespaces [${missingNamespaces.join(', ')}], '
-          'missing methods [${missingMethods.join(', ')}]. '
-          'Register matching plugins in ValenceBuiltins(plugins: [...]) and rebuild the host.');
+        'Native plugin registration does not match the generated schema: '
+        'missing namespaces [${missingNamespaces.join(', ')}], '
+        'missing methods [${missingMethods.join(', ')}]. '
+        'Register matching plugins in ValenceBuiltins(plugins: [...]) and rebuild the host.',
+      );
     }
     return registry;
   }
@@ -97,11 +109,16 @@ final class ValencePluginRegistry {
 
   /// Not a raw bridge dispatcher: never expose this directly to a WebView channel.
   Future<Object?> invoke(
-      Valence valence, String method, Map<String, Object?> params) {
+    Valence valence,
+    String method,
+    Map<String, Object?> params,
+  ) {
     final plugin = _handlers[method];
     if (plugin == null) {
-      throw BridgeError(BridgeErrorCode.unsupported,
-          'native plugin not installed for $method');
+      throw BridgeError(
+        BridgeErrorCode.unsupported,
+        'native plugin not installed for $method',
+      );
     }
     return plugin.invoke(valence, method, Map.unmodifiable(params));
   }
@@ -119,14 +136,21 @@ final class ValenceOpenPlugin implements ValencePlugin {
 
   @override
   Future<Object?> invoke(
-      Valence valence, String method, Map<String, Object?> params) async {
+    Valence valence,
+    String method,
+    Map<String, Object?> params,
+  ) async {
     if (method != 'open.external') {
       throw const BridgeError(
-          BridgeErrorCode.unsupported, 'unknown open method');
+        BridgeErrorCode.unsupported,
+        'unknown open method',
+      );
     }
     if (params.length != 1 || params['url'] is! String) {
       throw const BridgeError(
-          BridgeErrorCode.params, 'open.external requires a string url');
+        BridgeErrorCode.params,
+        'open.external requires a string url',
+      );
     }
     await valence.openExternal(params['url']! as String);
     return null;

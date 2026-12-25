@@ -46,8 +46,13 @@ enum ValenceSyncReason {
 /// What one sync run did, as `sync.now` returns it.
 final class ValenceSyncResult {
   /// Creates a result.
-  const ValenceSyncResult(this.buckets, this.changed, this.offline,
-      [this.reason = ValenceSyncReason.ok, this.pending = 0]);
+  const ValenceSyncResult(
+    this.buckets,
+    this.changed,
+    this.offline, [
+    this.reason = ValenceSyncReason.ok,
+    this.pending = 0,
+  ]);
 
   /// The buckets this run touched.
   final List<String> buckets;
@@ -70,24 +75,25 @@ final class ValenceSyncResult {
   /// handler reads what it knows about and the rest costs nothing, while a page generated against the
   /// newer schema on an older host is the case §4.3's "a grown field is always nullable" covers.
   Map<String, Object?> toJson() => {
-        'buckets': buckets,
-        'changed': changed,
-        'offline': offline,
-        'reason': reason.name,
-        'pending': pending,
-      };
+    'buckets': buckets,
+    'changed': changed,
+    'offline': offline,
+    'reason': reason.name,
+    'pending': pending,
+  };
 }
 
 /// Local sync observations. [offline] is the last attempt, not current connectivity (§7.1).
 final class ValenceSyncStatus {
   /// Creates a local status snapshot.
-  const ValenceSyncStatus(
-      {required this.pending,
-      required this.lastSyncedAt,
-      required this.offline,
-      this.reason,
-      this.leaseKind,
-      this.leaseAgeMs});
+  const ValenceSyncStatus({
+    required this.pending,
+    required this.lastSyncedAt,
+    required this.offline,
+    this.reason,
+    this.leaseKind,
+    this.leaseAgeMs,
+  });
 
   /// Remaining operations, including deletes and repeated edits.
   final int pending;
@@ -167,8 +173,8 @@ final class ValenceSync {
     this._log = defaultValenceLogger,
     DateTime Function()? clock,
     this.kind = ValenceSyncKind.foreground,
-  })  : _client = client ?? http.Client(),
-        _now = clock ?? DateTime.now;
+  }) : _client = client ?? http.Client(),
+       _now = clock ?? DateTime.now;
 
   /// What kind of run this driver performs, recorded in the lease and reported by [status] (§5.6).
   ///
@@ -208,22 +214,32 @@ final class ValenceSync {
   /// Reads persisted observations and current outbox depth without taking the sync lease.
   Future<ValenceSyncStatus> status() async {
     final rows = await databaseOperation(
-        'sync.status',
-        () => store.db.query('prefs', where: 'key IN (?, ?, ?, ?)', whereArgs: [
-              'valence.sync.lastSyncedAt',
-              'valence.sync.offline',
-              'valence.sync.reason',
-              syncLeaseKey,
-            ]),
-        _log);
+      'sync.status',
+      () => store.db.query(
+        'prefs',
+        where: 'key IN (?, ?, ?, ?)',
+        whereArgs: [
+          'valence.sync.lastSyncedAt',
+          'valence.sync.offline',
+          'valence.sync.reason',
+          syncLeaseKey,
+        ],
+      ),
+      _log,
+    );
     final values = {for (final row in rows) row['key']: row['value']};
     // Read in the same query as the observations: one round trip rather than two. It is not an atomic
     // snapshot and does not need to be — `pendingWrites` is a separate read, the clock is sampled after
     // the query returns, and `run` relies on a lease released since its refusal reading as free.
-    final held = _heldLease(values[syncLeaseKey] as String?, _now().millisecondsSinceEpoch);
+    final held = _heldLease(
+      values[syncLeaseKey] as String?,
+      _now().millisecondsSinceEpoch,
+    );
     return ValenceSyncStatus(
       pending: await store.pendingWrites(),
-      lastSyncedAt: int.tryParse(values['valence.sync.lastSyncedAt'] as String? ?? ''),
+      lastSyncedAt: int.tryParse(
+        values['valence.sync.lastSyncedAt'] as String? ?? '',
+      ),
       offline: values['valence.sync.offline'] == 'true',
       reason: values['valence.sync.reason'] as String?,
       leaseKind: held?.kind,
@@ -250,70 +266,82 @@ final class ValenceSync {
     var now = 0;
     var taken = false;
     await databaseOperation(
-        'sync.acquireLease',
-        () => store.db.transaction((txn) async {
-              final rows = await txn.query(
-                'prefs',
-                columns: ['value'],
-                where: 'key = ?',
-                whereArgs: [syncLeaseKey],
-                limit: 1,
-              );
-              // The transaction and query can wait behind a sibling's page or renewal. A clock
-              // sampled before that wait can make its newer row look future-dated (K F-83),
-              // incorrectly displacing a live holder even though the clock only moved forwards.
-              now = _now().millisecondsSinceEpoch;
-              final raw = rows.isEmpty ? null : rows.first['value'] as String;
-              final (held, owner, leftBy, _) = _readLease(raw);
-              final live = held != null && held > now - syncLeaseTtl.inMilliseconds && held <= now;
-              // The mirror of the foreign-pid rule below, and the belt to its braces: a pid that is *mine*
-              // means a sibling isolate that is running, so the TTL is not the instrument for it. A row
-              // ahead of us by less than the TTL is therefore held, not expired, and the clock is not
-              // consulted about it. Beyond the TTL the clock really has moved and the row is freed, which
-              // is what keeps this self-healing rather than a two-minute block that a backwards clock
-              // could extend indefinitely.
-              final mine = held != null && owner == pid && held > now && held - now < syncLeaseTtl.inMilliseconds;
-              // A lease recorded by **another process** cannot be held by anything running now. The lease exists to
-              // keep the UI isolate and the background isolate apart, and those share this process (§5.6), so the
-              // only way to see a foreign pid is a launch that is gone: a crash, a force-stop, or Android reclaiming
-              // the app. Waiting out the two minutes in that case blocks every sync of the new launch and reports
-              // each one as a successful empty sync, which is exactly when a user has just reopened a stale app.
-              // A recycled pid that matches ours degrades to the old behaviour: we wait for the expiry.
-              //
-              // ponytail: single-process assumption. A host that puts a service in its own `android:process` would
-              // need the owner to be a token both processes agree on, written at launch.
-              if ((live || mine) && owner == pid) return;
-              // Every row we displace is named, not only the foreign-pid one: an expired or
-              // future-dated takeover is otherwise byte-identical in the log to a clean acquisition, and
-              // it is the state a developer chasing a leak most needs explained — `status()` reports it
-              // free, correctly, so the log is the only place left to say a row was there.
-              if (held != null) {
-                // Never a negative "written ... ago": a number that reads as an age and is not one sends a
-                // developer looking for the wrong fault, which is how K F-83 spent a day being a clock bug.
-                final age = now - held;
-                final when = age < 0 ? 'dated ${-age}ms in the future' : 'written ${age}ms ago';
-                // The expiry is named first when it applies, because it is what freed the row whoever wrote
-                // it; a foreign pid is the reason only for a row that would otherwise be live, or one ahead
-                // of us — where the clock is *not* the reason, since the pid already settled it. Only a row
-                // of our own can get here ahead of `now`, and only by more than the TTL, which is the one
-                // case where "the clock moved" is a claim worth making (K F-83).
-                final why = held <= now - syncLeaseTtl.inMilliseconds
-                    ? 'past its ${syncLeaseTtl.inMinutes}-minute expiry'
-                    : owner == null
-                        ? 'written by an older host, which records no owner'
-                        : owner != pid
-                            ? 'left by process $owner, which is gone'
-                            : 'at or beyond its ${syncLeaseTtl.inMinutes}-minute expiry, so the clock moved';
-                diagnosticLog(_log, 'sync: taking over a lease (kind=${leftBy ?? 'unknown'}, $when): $why');
-              }
-              await txn.insert(
-                'prefs',
-                {'key': syncLeaseKey, 'value': _leaseValue(now, now)},
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-              taken = true;
-            }),
-        _log);
+      'sync.acquireLease',
+      () => store.db.transaction((txn) async {
+        final rows = await txn.query(
+          'prefs',
+          columns: ['value'],
+          where: 'key = ?',
+          whereArgs: [syncLeaseKey],
+          limit: 1,
+        );
+        // The transaction and query can wait behind a sibling's page or renewal. A clock
+        // sampled before that wait can make its newer row look future-dated (K F-83),
+        // incorrectly displacing a live holder even though the clock only moved forwards.
+        now = _now().millisecondsSinceEpoch;
+        final raw = rows.isEmpty ? null : rows.first['value'] as String;
+        final (held, owner, leftBy, _) = _readLease(raw);
+        final live =
+            held != null &&
+            held > now - syncLeaseTtl.inMilliseconds &&
+            held <= now;
+        // The mirror of the foreign-pid rule below, and the belt to its braces: a pid that is *mine*
+        // means a sibling isolate that is running, so the TTL is not the instrument for it. A row
+        // ahead of us by less than the TTL is therefore held, not expired, and the clock is not
+        // consulted about it. Beyond the TTL the clock really has moved and the row is freed, which
+        // is what keeps this self-healing rather than a two-minute block that a backwards clock
+        // could extend indefinitely.
+        final mine =
+            held != null &&
+            owner == pid &&
+            held > now &&
+            held - now < syncLeaseTtl.inMilliseconds;
+        // A lease recorded by **another process** cannot be held by anything running now. The lease exists to
+        // keep the UI isolate and the background isolate apart, and those share this process (§5.6), so the
+        // only way to see a foreign pid is a launch that is gone: a crash, a force-stop, or Android reclaiming
+        // the app. Waiting out the two minutes in that case blocks every sync of the new launch and reports
+        // each one as a successful empty sync, which is exactly when a user has just reopened a stale app.
+        // A recycled pid that matches ours degrades to the old behaviour: we wait for the expiry.
+        //
+        // ponytail: single-process assumption. A host that puts a service in its own `android:process` would
+        // need the owner to be a token both processes agree on, written at launch.
+        if ((live || mine) && owner == pid) return;
+        // Every row we displace is named, not only the foreign-pid one: an expired or
+        // future-dated takeover is otherwise byte-identical in the log to a clean acquisition, and
+        // it is the state a developer chasing a leak most needs explained — `status()` reports it
+        // free, correctly, so the log is the only place left to say a row was there.
+        if (held != null) {
+          // Never a negative "written ... ago": a number that reads as an age and is not one sends a
+          // developer looking for the wrong fault, which is how K F-83 spent a day being a clock bug.
+          final age = now - held;
+          final when = age < 0
+              ? 'dated ${-age}ms in the future'
+              : 'written ${age}ms ago';
+          // The expiry is named first when it applies, because it is what freed the row whoever wrote
+          // it; a foreign pid is the reason only for a row that would otherwise be live, or one ahead
+          // of us — where the clock is *not* the reason, since the pid already settled it. Only a row
+          // of our own can get here ahead of `now`, and only by more than the TTL, which is the one
+          // case where "the clock moved" is a claim worth making (K F-83).
+          final why = held <= now - syncLeaseTtl.inMilliseconds
+              ? 'past its ${syncLeaseTtl.inMinutes}-minute expiry'
+              : owner == null
+              ? 'written by an older host, which records no owner'
+              : owner != pid
+              ? 'left by process $owner, which is gone'
+              : 'at or beyond its ${syncLeaseTtl.inMinutes}-minute expiry, so the clock moved';
+          diagnosticLog(
+            _log,
+            'sync: taking over a lease (kind=${leftBy ?? 'unknown'}, $when): $why',
+          );
+        }
+        await txn.insert('prefs', {
+          'key': syncLeaseKey,
+          'value': _leaseValue(now, now),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        taken = true;
+      }),
+      _log,
+    );
     if (taken) {
       // Logged here rather than in `run`, so the three paths that take the lease without going through
       // it — §2.3 step 7's pull, the GC's pair step and the §4.4 account switch — get the pair too.
@@ -340,8 +368,10 @@ final class ValenceSync {
       } catch (_) {
         trail = 0;
       }
-      diagnosticLog(_log,
-          'sync: took the lease kind=${kind.name} pid=$pid (dated ${trail < 0 ? 0 : trail}ms ago)');
+      diagnosticLog(
+        _log,
+        'sync: took the lease kind=${kind.name} pid=$pid (dated ${trail < 0 ? 0 : trail}ms ago)',
+      );
     }
     return taken;
   }
@@ -356,10 +386,14 @@ final class ValenceSync {
   /// so the only reader of that branch is a test — and the renewal then starts the age here.
   Future<void> renewLease() {
     final now = _now().millisecondsSinceEpoch;
-    return store.hostPrefSet(syncLeaseKey, _leaseValue(now, _leaseTakenAt == 0 ? now : _leaseTakenAt));
+    return store.hostPrefSet(
+      syncLeaseKey,
+      _leaseValue(now, _leaseTakenAt == 0 ? now : _leaseTakenAt),
+    );
   }
 
-  String _leaseValue(int millis, int takenAt) => '$millis:$pid:${kind.name}:$takenAt';
+  String _leaseValue(int millis, int takenAt) =>
+      '$millis:$pid:${kind.name}:$takenAt';
 
   /// Reads the lease row as `(millis, pid, kind, takenAt)`.
   ///
@@ -399,7 +433,10 @@ final class ValenceSync {
     // sibling that is running, so it is held whichever side of `now` its timestamp falls, and only a move
     // bigger than the TTL frees it (K F-83). Reporting such a row free while `acquireLease` refuses on it
     // is the drift this doc comment exists to forbid — it would answer `busy` with no holder to name.
-    if (held <= now - syncLeaseTtl.inMilliseconds || held - now >= syncLeaseTtl.inMilliseconds) return null;
+    if (held <= now - syncLeaseTtl.inMilliseconds ||
+        held - now >= syncLeaseTtl.inMilliseconds) {
+      return null;
+    }
     // Liveness is the renewal's question and the age is acquisition's, so they read different fields.
     // A take-time in the future — a row from before the clock moved back, or one an older host wrote
     // without the field — falls back to the renewal. Never a negative age: §5.6 asks a developer to
@@ -422,7 +459,10 @@ final class ValenceSync {
     if (_leaseTakenAt == 0) return;
     final held = _now().millisecondsSinceEpoch - _leaseTakenAt;
     _leaseTakenAt = 0;
-    diagnosticLog(_log, 'sync: released the lease kind=${kind.name} heldForMs=$held');
+    diagnosticLog(
+      _log,
+      'sync: released the lease kind=${kind.name} heldForMs=$held',
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -440,7 +480,13 @@ final class ValenceSync {
   }) async {
     if (config.syncBase.isEmpty) {
       _log('sync: no syncBase configured, nothing to do');
-      return ValenceSyncResult([], 0, false, ValenceSyncReason.ok, await store.pendingWrites());
+      return ValenceSyncResult(
+        [],
+        0,
+        false,
+        ValenceSyncReason.ok,
+        await store.pendingWrites(),
+      );
     }
     final bool took;
     try {
@@ -450,8 +496,11 @@ final class ValenceSync {
       // observed. The UI isolate is writing and is itself about to sync, so this is the same answer the
       // locked store open gives, for the same reason (§5.6).
       if (!isDatabaseLocked(e)) rethrow;
-      diagnosticLog(_log, 'sync: the database was locked taking the lease, so this run never started '
-          'kind=${kind.name}');
+      diagnosticLog(
+        _log,
+        'sync: the database was locked taking the lease, so this run never started '
+        'kind=${kind.name}',
+      );
       return const ValenceSyncResult([], 0, false, ValenceSyncReason.busy);
     }
     if (!took) {
@@ -470,16 +519,23 @@ final class ValenceSync {
         if (!isDatabaseLocked(e)) rethrow;
       }
       diagnosticLog(
-          _log,
-          held == null
-          ? 'sync: another sync holds the lease; skipping this run (the database was locked reading who '
-              'holds it, which is the holder still writing) kind=${kind.name}'
-          : held.leaseKind == null
-          ? 'sync: another sync holds the lease; skipping this run (it was released before this line, '
-              'so the next run should get it) kind=${kind.name}'
-          : 'sync: another sync holds the lease; skipping this run '
-              'holder=${held.leaseKind} heldForMs=${held.leaseAgeMs} refused=${kind.name}');
-      return ValenceSyncResult([], 0, false, ValenceSyncReason.busy, held?.pending ?? 0);
+        _log,
+        held == null
+            ? 'sync: another sync holds the lease; skipping this run (the database was locked reading who '
+                  'holds it, which is the holder still writing) kind=${kind.name}'
+            : held.leaseKind == null
+            ? 'sync: another sync holds the lease; skipping this run (it was released before this line, '
+                  'so the next run should get it) kind=${kind.name}'
+            : 'sync: another sync holds the lease; skipping this run '
+                  'holder=${held.leaseKind} heldForMs=${held.leaseAgeMs} refused=${kind.name}',
+      );
+      return ValenceSyncResult(
+        [],
+        0,
+        false,
+        ValenceSyncReason.busy,
+        held?.pending ?? 0,
+      );
     }
     final touched = <String>[];
     var changed = 0;
@@ -503,7 +559,11 @@ final class ValenceSync {
           if (wanted != null && !wanted.contains(e.key)) continue;
           attempted++;
           try {
-            await _pullPair(e.key, e.value, onApplied: (n) => applied(e.key, n));
+            await _pullPair(
+              e.key,
+              e.value,
+              onApplied: (n) => applied(e.key, n),
+            );
             if (!touched.contains(e.key)) touched.add(e.key);
           } on SocketException catch (err) {
             offline = true;
@@ -538,7 +598,9 @@ final class ValenceSync {
           if (!config.writableBuckets.contains(bucket)) {
             // Only a writable bucket can have an outbox row, so this means the config changed under us.
             _incomplete = true;
-            _log('sync: outbox holds ops for "$bucket", which is not writable; leaving them alone');
+            _log(
+              'sync: outbox holds ops for "$bucket", which is not writable; leaving them alone',
+            );
             continue;
           }
           attempted++;
@@ -558,36 +620,42 @@ final class ValenceSync {
         // on demand by naming a bucket this bundle no longer has.
         final nothingAttempted = only != null && attempted == 0;
         if (nothingAttempted) {
-          _log('sync: scoped run matched no syncable bucket (${only.join(', ')}); '
-              'nothing was attempted and the stored outcome is left as it was');
+          _log(
+            'sync: scoped run matched no syncable bucket (${only.join(', ')}); '
+            'nothing was attempted and the stored outcome is left as it was',
+          );
         }
         // Classify while holding the lease, before another run can reset the attempt flags.
         // Auth rejection outranks transport failure, which outranks an incomplete server response.
         reason = _unauthorized
             ? ValenceSyncReason.unauthorized
             : offline
-                ? ValenceSyncReason.offline
-                : _incomplete || nothingAttempted
-                    ? ValenceSyncReason.failed
-                    : ValenceSyncReason.ok;
+            ? ValenceSyncReason.offline
+            : _incomplete || nothingAttempted
+            ? ValenceSyncReason.failed
+            : ValenceSyncReason.ok;
         // Persist the outcome before releasing the lease: a later run must not be overwritten.
         // A run that observed nothing writes nothing, so it cannot overwrite one that did.
         if (!nothingAttempted) {
           await databaseOperation(
-              'sync.observations',
-              () => store.db.transaction((txn) async {
-                    final observations = {
-                      'valence.sync.reason': reason.name,
-                      'valence.sync.offline': offline.toString(),
-                      if (!offline && !_unauthorized && !_incomplete && only == null)
-                        'valence.sync.lastSyncedAt': _now().millisecondsSinceEpoch.toString(),
-                    };
-                    for (final entry in observations.entries) {
-                      await txn.insert('prefs', {'key': entry.key, 'value': entry.value},
-                          conflictAlgorithm: ConflictAlgorithm.replace);
-                    }
-                  }),
-              _log);
+            'sync.observations',
+            () => store.db.transaction((txn) async {
+              final observations = {
+                'valence.sync.reason': reason.name,
+                'valence.sync.offline': offline.toString(),
+                if (!offline && !_unauthorized && !_incomplete && only == null)
+                  'valence.sync.lastSyncedAt': _now().millisecondsSinceEpoch
+                      .toString(),
+              };
+              for (final entry in observations.entries) {
+                await txn.insert('prefs', {
+                  'key': entry.key,
+                  'value': entry.value,
+                }, conflictAlgorithm: ConflictAlgorithm.replace);
+              }
+            }),
+            _log,
+          );
         }
       } on Object catch (e, stack) {
         primaryError = e;
@@ -606,15 +674,17 @@ final class ValenceSync {
           // failure that is *not* a lock gets a line too when it is about to be dropped for a primary
           // error: an unreported disk fault is the kind of thing that is only ever found in a log.
           diagnosticLog(
-              _log,
-              isDatabaseLocked(cleanupError)
-                  ? 'sync: could not release the lease, so it stands until it expires '
+            _log,
+            isDatabaseLocked(cleanupError)
+                ? 'sync: could not release the lease, so it stands until it expires '
                       'kind=${kind.name}: $cleanupError'
-                  : 'sync: releasing the lease failed, so it stands until it expires '
-                      'kind=${kind.name}: $cleanupError');
+                : 'sync: releasing the lease failed, so it stands until it expires '
+                      'kind=${kind.name}: $cleanupError',
+          );
           // A cleanup lock must not turn a non-lock failure into a recovered result.
           if (primaryError != null &&
-              (!isDatabaseLocked(primaryError) || isDatabaseLocked(cleanupError))) {
+              (!isDatabaseLocked(primaryError) ||
+                  isDatabaseLocked(cleanupError))) {
             Error.throwWithStackTrace(primaryError, primaryStack!);
           }
           if (!isDatabaseLocked(cleanupError)) rethrow;
@@ -627,15 +697,16 @@ final class ValenceSync {
       reason = unauthorized
           ? ValenceSyncReason.unauthorized
           : offline
-              ? ValenceSyncReason.offline
-              : ValenceSyncReason.failed;
+          ? ValenceSyncReason.offline
+          : ValenceSyncReason.failed;
       // The counters stay in the line. Where the caller's own backstop answers instead of this result —
       // the background isolate's does, with zeros — this is the only surviving record of what was
       // applied, because a successful `applyPullPage` logs nothing.
       diagnosticLog(
-          _log,
-          'sync: the database was locked mid-run, so this run stopped short '
-          'kind=${kind.name} pid=$pid pulled=${touched.length} changed=$changed');
+        _log,
+        'sync: the database was locked mid-run, so this run stopped short '
+        'kind=${kind.name} pid=$pid pulled=${touched.length} changed=$changed',
+      );
     }
     // A lock on the last read must not discard a classified result. The whole point of the paragraph
     // above is that a run which committed pages reports them, and the outbox count is the one field that
@@ -659,9 +730,10 @@ final class ValenceSync {
       // was unreadable for a few seconds would be the opposite of this rule.
       if (reason == ValenceSyncReason.ok) reason = ValenceSyncReason.failed;
       diagnosticLog(
-          _log,
-          'sync: the database was locked reading the outbox count, so this result says 0 pending '
-          'and reports $reason kind=${kind.name} pid=$pid');
+        _log,
+        'sync: the database was locked reading the outbox count, so this result says 0 pending '
+        'and reports $reason kind=${kind.name} pid=$pid',
+      );
     }
     return ValenceSyncResult(touched, changed, offline, reason, pending);
   }
@@ -680,22 +752,33 @@ final class ValenceSync {
   Future<int> pullPair(String bucket, int schema, {int? byteBudget}) =>
       _pullPair(bucket, schema, byteBudget: byteBudget);
 
-  Future<int> _pullPair(String bucket, int schema,
-      {int? byteBudget, void Function(int)? onApplied}) async {
+  Future<int> _pullPair(
+    String bucket,
+    int schema, {
+    int? byteBudget,
+    void Function(int)? onApplied,
+  }) async {
     budgetExhausted = false;
     if (config.syncMode == ValenceSyncMode.staticChunks &&
         !config.writableBuckets.contains(bucket)) {
-      return _pullStatic(bucket, schema, byteBudget: byteBudget, onApplied: onApplied);
+      return _pullStatic(
+        bucket,
+        schema,
+        byteBudget: byteBudget,
+        onApplied: onApplied,
+      );
     }
     var applied = 0;
     var spent = 0;
     while (true) {
       final since = await store.maxUsn(bucket, schema);
-      final uri = Uri.parse('${config.syncBase}/$bucket').replace(queryParameters: {
-        'since': '$since',
-        'schema': '$schema',
-        'limit': '${config.pullPageLimit}',
-      });
+      final uri = Uri.parse('${config.syncBase}/$bucket').replace(
+        queryParameters: {
+          'since': '$since',
+          'schema': '$schema',
+          'limit': '${config.pullPageLimit}',
+        },
+      );
       final headers = await _headers(bucket);
       final res = await _client.get(uri, headers: headers);
       // Only a request that actually carried the token can be an auth failure. A public bucket behind a
@@ -706,7 +789,9 @@ final class ValenceSync {
       }
       if (res.statusCode != 200) {
         _incomplete = true;
-        _log('sync: pull $bucket v$schema since $since returned HTTP ${res.statusCode}');
+        _log(
+          'sync: pull $bucket v$schema since $since returned HTTP ${res.statusCode}',
+        );
         return applied;
       }
       spent += res.bodyBytes.length;
@@ -714,7 +799,9 @@ final class ValenceSync {
       final page = _decodePage(res.body);
       if (page == null) {
         _incomplete = true;
-        _log('sync: pull $bucket v$schema returned a body this host cannot decode');
+        _log(
+          'sync: pull $bucket v$schema returned a body this host cannot decode',
+        );
         return applied;
       }
       var cursor = since;
@@ -722,14 +809,18 @@ final class ValenceSync {
         final usn = row['u']! as int;
         if (usn <= cursor) {
           _incomplete = true;
-          _log('sync: pull $bucket v$schema did not advance in strict USN order');
+          _log(
+            'sync: pull $bucket v$schema did not advance in strict USN order',
+          );
           return applied;
         }
         cursor = usn;
       }
       if (page.more && page.rows.isEmpty) {
         _incomplete = true;
-        _log('sync: pull $bucket v$schema claimed more rows but sent none; stopping');
+        _log(
+          'sync: pull $bucket v$schema claimed more rows but sent none; stopping',
+        );
         return applied;
       }
       final count = await store.applyPullPage(
@@ -748,20 +839,27 @@ final class ValenceSync {
         _incomplete = true;
         budgetExhausted = true;
         _log(
-            'sync: pull $bucket v$schema hit the $byteBudget byte budget after $applied rows; backing off');
+          'sync: pull $bucket v$schema hit the $byteBudget byte budget after $applied rows; backing off',
+        );
         return applied;
       }
     }
   }
 
   /// The CDN-only variant: an index of chunk ranges, then the chunks above `max_usn` (§5.3).
-  Future<int> _pullStatic(String bucket, int schema,
-      {int? byteBudget, void Function(int)? onApplied}) async {
+  Future<int> _pullStatic(
+    String bucket,
+    int schema, {
+    int? byteBudget,
+    void Function(int)? onApplied,
+  }) async {
     final base = '${config.syncBase}/$bucket/v$schema';
     final indexRes = await _client.get(Uri.parse('$base/index.json'));
     if (indexRes.statusCode != 200) {
       _incomplete = true;
-      _log('sync: static index for $bucket v$schema returned HTTP ${indexRes.statusCode}');
+      _log(
+        'sync: static index for $bucket v$schema returned HTTP ${indexRes.statusCode}',
+      );
       return 0;
     }
     final Object? rawIndex;
@@ -805,20 +903,27 @@ final class ValenceSync {
       final res = await _client.get(Uri.parse('$base/${chunk.file}'));
       if (res.statusCode != 200) {
         _incomplete = true;
-        _log('sync: static chunk ${chunk.file} returned HTTP ${res.statusCode}');
+        _log(
+          'sync: static chunk ${chunk.file} returned HTTP ${res.statusCode}',
+        );
         return applied;
       }
       spent += res.bodyBytes.length;
       bytesApplied += res.bodyBytes.length;
       // The chunks are published gzipped. http decompresses when the server sets Content-Encoding, so only
       // decode by hand when the bytes still look like a gzip member.
-      final body = res.bodyBytes.length > 2 && res.bodyBytes[0] == 0x1f && res.bodyBytes[1] == 0x8b
+      final body =
+          res.bodyBytes.length > 2 &&
+              res.bodyBytes[0] == 0x1f &&
+              res.bodyBytes[1] == 0x8b
           ? utf8.decode(gzip.decode(res.bodyBytes))
           : res.body;
       final page = _decodePage(body, requireMore: false);
       if (page == null) {
         _incomplete = true;
-        _log('sync: static chunk ${chunk.file} has a body this host cannot decode');
+        _log(
+          'sync: static chunk ${chunk.file} has a body this host cannot decode',
+        );
         return applied;
       }
       final count = await store.applyPullPage(
@@ -831,10 +936,14 @@ final class ValenceSync {
       applied += count;
       onApplied?.call(count);
       await renewLease();
-      if (byteBudget != null && spent >= byteBudget && chunks.any((c) => c.to > chunk.to)) {
+      if (byteBudget != null &&
+          spent >= byteBudget &&
+          chunks.any((c) => c.to > chunk.to)) {
         _incomplete = true;
         budgetExhausted = true;
-        _log('sync: static pull $bucket v$schema hit the $byteBudget byte budget; backing off');
+        _log(
+          'sync: static pull $bucket v$schema hit the $byteBudget byte budget; backing off',
+        );
         return applied;
       }
     }
@@ -875,7 +984,9 @@ final class ValenceSync {
     }
     if (res.statusCode != 200) {
       _incomplete = true;
-      _log('sync: push $bucket returned HTTP ${res.statusCode}; keeping ${ops.length} ops queued');
+      _log(
+        'sync: push $bucket returned HTTP ${res.statusCode}; keeping ${ops.length} ops queued',
+      );
       return 0;
     }
     final Object? raw;
@@ -928,7 +1039,9 @@ final class ValenceSync {
     // so a CDN can serve it and a cache can keep it.
     if (!config.writableBuckets.contains(bucket)) return const {};
     final token = await config.authToken?.call();
-    return token == null || token.isEmpty ? const {} : {'authorization': 'Bearer $token'};
+    return token == null || token.isEmpty
+        ? const {}
+        : {'authorization': 'Bearer $token'};
   }
 
   /// §5.3's row shape. **`u` must be non-negative**, which strict decoding owes §5.5.1: the union gives
@@ -938,10 +1051,15 @@ final class ValenceSync {
   /// its rows read as page-supplied, or make a page's retention logic delete rows it does not own. A
   /// server USN counts up from 1; a negative one is malformed, and it would also corrupt `max_usn`.
   bool _validRow(Object? r) =>
-      r is Map<String, Object?> && r['k'] is String && r['u'] is int && (r['u'] as int) >= 0;
+      r is Map<String, Object?> &&
+      r['k'] is String &&
+      r['u'] is int &&
+      (r['u'] as int) >= 0;
 
-  ({List<Map<String, Object?>> rows, int max, bool more})? _decodePage(String body,
-      {bool requireMore = true}) {
+  ({List<Map<String, Object?>> rows, int max, bool more})? _decodePage(
+    String body, {
+    bool requireMore = true,
+  }) {
     final Object? raw;
     try {
       raw = jsonDecode(body);

@@ -28,7 +28,9 @@ final class ValenceState {
   /// everything here except [installId] is recoverable from the built-in bundle.
   static ValenceState load(File file) {
     try {
-      if (file.existsSync()) return ValenceState.fromJson(jsonDecode(file.readAsStringSync()));
+      if (file.existsSync()) {
+        return ValenceState.fromJson(jsonDecode(file.readAsStringSync()));
+      }
     } on Object {
       // fall through to a fresh state
     }
@@ -57,10 +59,14 @@ final class ValenceState {
         for (final b in (j['bad'] is List ? j['bad']! as List : const []))
           if (b is int && b >= 1) b,
       ],
-      floor: j['floor'] is int && (j['floor']! as int) >= 0 ? j['floor']! as int : 0,
+      floor: j['floor'] is int && (j['floor']! as int) >= 0
+          ? j['floor']! as int
+          : 0,
       // A String, and anything else (including the int an 0.4.0-beta.0 host wrote) reads as absent —
       // which costs one re-verify and is always safe.
-      builtinRefused: j['builtinRefused'] is String && (j['builtinRefused']! as String).isNotEmpty
+      builtinRefused:
+          j['builtinRefused'] is String &&
+              (j['builtinRefused']! as String).isNotEmpty
           ? j['builtinRefused']! as String
           : null,
     );
@@ -120,18 +126,18 @@ final class ValenceState {
 
   /// The on-disk shape.
   Map<String, Object?> toJson() => {
-        'installId': installId,
-        'port': port,
-        'current': current,
-        'previous': previous,
-        'pending': pending,
-        'trial': trial,
-        'trialFails': trialFails,
-        'serving': serving,
-        'bad': bad,
-        'floor': floor,
-        'builtinRefused': builtinRefused,
-      };
+    'installId': installId,
+    'port': port,
+    'current': current,
+    'previous': previous,
+    'pending': pending,
+    'trial': trial,
+    'trialFails': trialFails,
+    'serving': serving,
+    'bad': bad,
+    'floor': floor,
+    'builtinRefused': builtinRefused,
+  };
 
   /// Writes atomically: a temp file, flushed, then renamed, so a kill mid-write cannot truncate the state.
   void save(File file) {

@@ -11,11 +11,11 @@ import 'wire.dart';
 final class ValenceAppearance {
   /// Takes a snapshot from the owning view, in logical pixels.
   ValenceAppearance.fromMediaQuery(MediaQueryData data)
-      : insets = data.viewPadding,
-        fontScale = data.textScaler.scale(16) / 16,
-        darkMode = data.platformBrightness == Brightness.dark,
-        highContrast = data.highContrast,
-        reducedMotion = data.disableAnimations || data.accessibleNavigation;
+    : insets = data.viewPadding,
+      fontScale = data.textScaler.scale(16) / 16,
+      darkMode = data.platformBrightness == Brightness.dark,
+      highContrast = data.highContrast,
+      reducedMotion = data.disableAnimations || data.accessibleNavigation;
 
   /// System bars and cutouts, excluding the software keyboard.
   final EdgeInsets insets;
@@ -37,10 +37,10 @@ final class ValenceAppearance {
 
   /// The schema-7 `app.appearance` event payload.
   Map<String, Object> get payload => {
-        'darkMode': darkMode,
-        'highContrast': highContrast,
-        'reducedMotion': reducedMotion,
-      };
+    'darkMode': darkMode,
+    'highContrast': highContrast,
+    'reducedMotion': reducedMotion,
+  };
 
   /// Whether an appearance event (rather than just layout publication) is needed.
   bool samePreferences(ValenceAppearance other) =>
