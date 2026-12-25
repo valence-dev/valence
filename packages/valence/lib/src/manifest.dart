@@ -55,40 +55,59 @@ final class ValenceManifest {
     } on Object catch (e) {
       throw ValenceCheckFailure(1, 'manifest is not JSON: $e');
     }
-    if (decoded is! Map<String, Object?>) throw ValenceCheckFailure(1, 'manifest is not an object');
+    if (decoded is! Map<String, Object?>) {
+      throw ValenceCheckFailure(1, 'manifest is not an object');
+    }
     // Bound to a fresh local: Dart does not promote a variable that a closure captures, and the two
     // helpers below are closures.
     final raw = decoded;
 
     int reqInt(String k, {int min = 0}) {
       final v = raw[k];
-      if (v is! int || v < min) throw ValenceCheckFailure(6, '$k must be an integer >= $min, got $v');
+      if (v is! int || v < min) {
+        throw ValenceCheckFailure(6, '$k must be an integer >= $min, got $v');
+      }
       return v;
     }
 
     String reqString(String k) {
       final v = raw[k];
-      if (v is! String || v.isEmpty) throw ValenceCheckFailure(6, '$k must be a non-empty string');
+      if (v is! String || v.isEmpty) {
+        throw ValenceCheckFailure(6, '$k must be a non-empty string');
+      }
       return v;
     }
 
     final requires = raw['requires'];
-    if (requires is! Map<String, Object?>) throw ValenceCheckFailure(6, 'requires must be an object');
+    if (requires is! Map<String, Object?>) {
+      throw ValenceCheckFailure(6, 'requires must be an object');
+    }
     final data = requires['data'] ?? const <String, Object?>{};
-    if (data is! Map<String, Object?>) throw ValenceCheckFailure(6, 'requires.data must be an object');
+    if (data is! Map<String, Object?>) {
+      throw ValenceCheckFailure(6, 'requires.data must be an object');
+    }
 
     final rawFiles = raw['files'];
-    if (rawFiles is! Map<String, Object?>) throw ValenceCheckFailure(6, 'files must be an object');
+    if (rawFiles is! Map<String, Object?>) {
+      throw ValenceCheckFailure(6, 'files must be an object');
+    }
     final files = <String, ValenceFileEntry>{};
     for (final e in rawFiles.entries) {
       final f = e.value;
-      if (f is! Map<String, Object?>) throw ValenceCheckFailure(6, 'files["${e.key}"] must be an object');
+      if (f is! Map<String, Object?>) {
+        throw ValenceCheckFailure(6, 'files["${e.key}"] must be an object');
+      }
       final h = f['h'];
       final n = f['n'];
       if (h is! String || !_hash.hasMatch(h)) {
-        throw ValenceCheckFailure(6, 'files["${e.key}"].h must be 64 lowercase hex characters');
+        throw ValenceCheckFailure(
+          6,
+          'files["${e.key}"].h must be 64 lowercase hex characters',
+        );
       }
-      if (n is! int || n < 0) throw ValenceCheckFailure(6, 'files["${e.key}"].n must be a size >= 0');
+      if (n is! int || n < 0) {
+        throw ValenceCheckFailure(6, 'files["${e.key}"].n must be a size >= 0');
+      }
       files[e.key] = ValenceFileEntry(h, n);
     }
 
@@ -101,10 +120,13 @@ final class ValenceManifest {
       seq: reqInt('seq', min: 1),
       version: raw['version'] is String ? raw['version']! as String : '',
       floor: reqInt('floor'),
-      requiresBridge: requires['bridge'] is int ? requires['bridge']! as int : 1,
+      requiresBridge: requires['bridge'] is int
+          ? requires['bridge']! as int
+          : 1,
       minHost: raw['minHost'] is int ? raw['minHost']! as int : null,
       requiresData: {
-        for (final e in data.entries) e.key: e.value is int ? e.value! as int : -1,
+        for (final e in data.entries)
+          e.key: e.value is int ? e.value! as int : -1,
       },
       entry: reqString('entry'),
       csp: raw['csp'] is String ? raw['csp']! as String : '',
@@ -190,7 +212,8 @@ final class ValenceCheckFailure implements Exception {
 ///
 /// Refused by `valence bundle`, by `valence verify` and here, so a manifest signed by an older tool
 /// cannot smuggle one in.
-bool isReservedBundlePath(String path) => path == '_host' || path.startsWith('_host/');
+bool isReservedBundlePath(String path) =>
+    path == '_host' || path.startsWith('_host/');
 
 /// A relative POSIX path with no empty, `.` or `..` segment, no leading `/`, no `\` and no NUL.
 bool isSafeBundlePath(String path) {
@@ -222,7 +245,9 @@ Future<ValenceManifest> checkManifest({
   try {
     final probe = jsonDecode(utf8.decode(bytes));
     final k = probe is Map<String, Object?> ? probe['keyId'] : null;
-    if (k is! String) throw const ValenceCheckFailure(1, 'manifest has no keyId');
+    if (k is! String) {
+      throw const ValenceCheckFailure(1, 'manifest has no keyId');
+    }
     keyId = k;
   } on ValenceCheckFailure {
     rethrow;
@@ -241,7 +266,10 @@ Future<ValenceManifest> checkManifest({
     bytes,
     signature: Signature(
       sig,
-      publicKey: SimplePublicKey(base64Decode(publicKey), type: KeyPairType.ed25519),
+      publicKey: SimplePublicKey(
+        base64Decode(publicKey),
+        type: KeyPairType.ed25519,
+      ),
     ),
   );
   if (!ok) throw const ValenceCheckFailure(1, 'bad manifest signature');
@@ -249,19 +277,36 @@ Future<ValenceManifest> checkManifest({
   // Only now are the bytes trusted enough to read as a manifest.
   final m = ValenceManifest.decode(bytes);
   // The format gates how every other field is read, so it comes before any of them.
-  if (m.format != 1) throw ValenceCheckFailure(1, 'unsupported manifest format ${m.format}');
+  if (m.format != 1) {
+    throw ValenceCheckFailure(1, 'unsupported manifest format ${m.format}');
+  }
 
   // 2. appId.
-  if (m.appId != config.appId) throw ValenceCheckFailure(2, 'manifest is for ${m.appId}, not ${config.appId}');
-  if (m.keyId != keyId) throw const ValenceCheckFailure(2, 'keyId changed between the two reads');
+  if (m.appId != config.appId) {
+    throw ValenceCheckFailure(
+      2,
+      'manifest is for ${m.appId}, not ${config.appId}',
+    );
+  }
+  if (m.keyId != keyId) {
+    throw const ValenceCheckFailure(2, 'keyId changed between the two reads');
+  }
 
   // 3. seq == pointer.seq. Skipped for the built-in bundle.
   if (pointerSeq != null && m.seq != pointerSeq) {
-    throw ValenceCheckFailure(3, 'manifest seq ${m.seq} is not the pointer seq $pointerSeq');
+    throw ValenceCheckFailure(
+      3,
+      'manifest seq ${m.seq} is not the pointer seq $pointerSeq',
+    );
   }
 
   // 4. seq >= state.floor.
-  if (m.seq < state.floor) throw ValenceCheckFailure(4, 'seq ${m.seq} is below the floor ${state.floor}');
+  if (m.seq < state.floor) {
+    throw ValenceCheckFailure(
+      4,
+      'seq ${m.seq} is below the floor ${state.floor}',
+    );
+  }
 
   // 5. requires: the bridge version, and the *shape* of requires.data.
   //
@@ -271,13 +316,22 @@ Future<ValenceManifest> checkManifest({
   final raw = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
   final bridge = (raw['requires'] as Map<String, Object?>)['bridge'];
   if (bridge is! int || bridge < 1 || bridge > 9007199254740991) {
-    throw const ValenceCheckFailure(5, 'requires.bridge must be a positive safe integer');
+    throw const ValenceCheckFailure(
+      5,
+      'requires.bridge must be a positive safe integer',
+    );
   }
   final minHost = raw['minHost'];
-  if (raw.containsKey('minHost') && (minHost is! int || minHost < 1 || minHost > 9007199254740991)) {
-    throw const ValenceCheckFailure(5, 'minHost must be a positive safe integer');
+  if (raw.containsKey('minHost') &&
+      (minHost is! int || minHost < 1 || minHost > 9007199254740991)) {
+    throw const ValenceCheckFailure(
+      5,
+      'minHost must be a positive safe integer',
+    );
   }
-  final needed = m.minHost != null && m.minHost! > m.requiresBridge ? m.minHost! : m.requiresBridge;
+  final needed = m.minHost != null && m.minHost! > m.requiresBridge
+      ? m.minHost!
+      : m.requiresBridge;
   if (checkHostVersion && needed > config.bridgeVersion) {
     throw ValenceCheckFailure(
       5,
@@ -289,27 +343,45 @@ Future<ValenceManifest> checkManifest({
   // does not hold yet parks the update for ever with nothing logged.
   for (final e in m.requiresData.entries) {
     if (!_bucketName.hasMatch(e.key)) {
-      throw ValenceCheckFailure(5, 'requires.data key "${e.key}" is not a valid bucket name');
+      throw ValenceCheckFailure(
+        5,
+        'requires.data key "${e.key}" is not a valid bucket name',
+      );
     }
     // Step 7 interpolates these keys into a sync URL, so a signed manifest must not be able to name the
     // user's own writable bucket or an arbitrary path.
     if (config.writableBuckets.contains(e.key)) {
-      throw ValenceCheckFailure(5, 'requires.data names the writable bucket "${e.key}"');
+      throw ValenceCheckFailure(
+        5,
+        'requires.data names the writable bucket "${e.key}"',
+      );
     }
     if (e.value < 1) {
-      throw ValenceCheckFailure(5, 'requires.data["${e.key}"] must be a positive integer');
+      throw ValenceCheckFailure(
+        5,
+        'requires.data["${e.key}"] must be a positive integer',
+      );
     }
   }
 
   // 6. Every path, hash and size field is well formed. Hashes and sizes were validated while decoding.
-  if (!m.files.containsKey(m.entry)) throw ValenceCheckFailure(6, 'entry ${m.entry} is not in files');
+  if (!m.files.containsKey(m.entry)) {
+    throw ValenceCheckFailure(6, 'entry ${m.entry} is not in files');
+  }
   for (final path in m.files.keys) {
-    if (!isSafeBundlePath(path)) throw ValenceCheckFailure(6, 'unsafe path in manifest: $path');
+    if (!isSafeBundlePath(path)) {
+      throw ValenceCheckFailure(6, 'unsafe path in manifest: $path');
+    }
     if (isReservedBundlePath(path)) {
-      throw ValenceCheckFailure(6, '_host/ is reserved for the host\'s own routes: $path');
+      throw ValenceCheckFailure(
+        6,
+        '_host/ is reserved for the host\'s own routes: $path',
+      );
     }
   }
-  if (m.floor > m.seq) throw ValenceCheckFailure(6, 'floor ${m.floor} is above seq ${m.seq}');
+  if (m.floor > m.seq) {
+    throw ValenceCheckFailure(6, 'floor ${m.floor} is above seq ${m.seq}');
+  }
   return m;
 }
 

@@ -28,7 +28,11 @@ String? _hostFileIdOf(String url) {
 
 /// One `/_host/` publication still on disk, as reported by [ValenceServer.listHostFiles] (§3).
 class HostFile {
-  const HostFile({required this.url, required this.sizeBytes, required this.modified});
+  const HostFile({
+    required this.url,
+    required this.sizeBytes,
+    required this.modified,
+  });
 
   /// The relative URL the page was handed, which is what the app's own rows hold.
   final String url;
@@ -124,7 +128,15 @@ List<String>? normaliseRequestPath(String path) {
 /// It owns the per-install port, the per-launch nonce, the three serving branches in their contractual
 /// order, and the lazy integrity re-check of content-addressed files.
 final class ValenceServer {
-  ValenceServer._(this._server, this.port, this.nonce, this._casDir, this._hostDir, this._log, this._dev);
+  ValenceServer._(
+    this._server,
+    this.port,
+    this.nonce,
+    this._casDir,
+    this._hostDir,
+    this._log,
+    this._dev,
+  );
 
   /// Binds the server, preferring the port already in [state].
   ///
@@ -142,30 +154,42 @@ final class ValenceServer {
   }) async {
     final dev = kDebugMode && _devUrl != '' ? ValenceDevProxy(_devUrl) : null;
     final rng = Random.secure();
-    final preferred = state.port ?? (fnv1a32('${config.appId}:${state.installId}') % 20000 + 10000);
+    final preferred =
+        state.port ??
+        (fnv1a32('${config.appId}:${state.installId}') % 20000 + 10000);
     HttpServer? server;
     var port = preferred;
     var rotated = false;
     for (var attempt = 0; attempt < 12 && server == null; attempt++) {
       try {
-        server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: false);
+        server = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          port,
+          shared: false,
+        );
       } on SocketException catch (e) {
         // EPERM/EACCES is not a busy port: Android refuses every socket to an app without INTERNET, and
         // `flutter create` declares it only for debug and profile builds. Say so instead of trying 12 ports.
         if (e.osError?.errorCode case 1 || 13) {
           if (kDebugMode) dev?.close();
-          throw StateError('valence: the OS refused a loopback socket ($e). On Android, declare '
-              '<uses-permission android:name="android.permission.INTERNET"/> in '
-              'android/app/src/main/AndroidManifest.xml; valence codegen adds it.');
+          throw StateError(
+            'valence: the OS refused a loopback socket ($e). On Android, declare '
+            '<uses-permission android:name="android.permission.INTERNET"/> in '
+            'android/app/src/main/AndroidManifest.xml; valence codegen adds it.',
+          );
         }
-        log('server: port $port is not bindable ($e); picking another in 10000..29999');
+        log(
+          'server: port $port is not bindable ($e); picking another in 10000..29999',
+        );
         port = rng.nextInt(20000) + 10000;
         rotated = true;
       }
     }
     if (server == null) {
       if (kDebugMode) dev?.close();
-      throw StateError('valence: could not bind a loopback port in 10000..29999 after 12 attempts');
+      throw StateError(
+        'valence: could not bind a loopback port in 10000..29999 after 12 attempts',
+      );
     }
     // The nonce rotates only together with a port change, and every port change reloads the page. A
     // same-port rebind on resume keeps it, because the loaded page still holds it.
@@ -179,7 +203,9 @@ final class ValenceServer {
   }
 
   // The URL and constructor disappear in profile/release AOT builds.
-  static const _devUrl = kDebugMode ? String.fromEnvironment('VALENCE_DEV_URL') : '';
+  static const _devUrl = kDebugMode
+      ? String.fromEnvironment('VALENCE_DEV_URL')
+      : '';
   final ValenceDevProxy? _dev;
 
   final HttpServer _server;
@@ -238,7 +264,10 @@ final class ValenceServer {
   ///
   /// The **host** generates the id; a web-supplied path is never joined to a directory. [contentType] must
   /// be one of [hostFileContentTypes].
-  Future<String> publishHostFile(List<int> bytes, {required String contentType}) async {
+  Future<String> publishHostFile(
+    List<int> bytes, {
+    required String contentType,
+  }) async {
     if (!hostFileContentTypes.contains(contentType)) {
       throw ArgumentError.value(
         contentType,
@@ -247,14 +276,17 @@ final class ValenceServer {
       );
     }
     final rng = Random.secure();
-    final id = List<int>.generate(12, (_) => rng.nextInt(256))
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    final id = List<int>.generate(
+      12,
+      (_) => rng.nextInt(256),
+    ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     await _hostDir.create(recursive: true);
     // The id is the filename, so the mapping is durable: a page that stored the URL in a SQLite row still
     // resolves it after a restart, when an in-memory registry would have forgotten it.
-    await File('${_hostDir.path}${Platform.pathSeparator}$id').writeAsBytes(bytes, flush: true);
-    await File('${_hostDir.path}${Platform.pathSeparator}$id.t').writeAsString(contentType, flush: true);
+    await File('${_hostDir.path}${Platform.pathSeparator}$id')
+        .writeAsBytes(bytes, flush: true);
+    await File('${_hostDir.path}${Platform.pathSeparator}$id.t')
+        .writeAsString(contentType, flush: true);
     return '/_host/f/$id';
   }
 
@@ -297,7 +329,9 @@ final class ValenceServer {
       } on FileSystemException catch (e) {
         // The publication is revoked either way — without its bytes the URL 404s — so this is a 32-byte
         // leftover to log, not a failure to report to a caller who asked for the bytes gone.
-        _log('server: revoked /_host/f/$id but could not delete its type sidecar ($e)');
+        _log(
+          'server: revoked /_host/f/$id but could not delete its type sidecar ($e)',
+        );
       }
     }
     return existed;
@@ -317,8 +351,13 @@ final class ValenceServer {
       final name = entry.uri.pathSegments.last;
       if (!_hostFileId.hasMatch(name)) continue;
       final stat = entry.statSync();
-      out.add(HostFile(
-          url: '/_host/f/$name', sizeBytes: stat.size, modified: stat.modified));
+      out.add(
+        HostFile(
+          url: '/_host/f/$name',
+          sizeBytes: stat.size,
+          modified: stat.modified,
+        ),
+      );
     }
     // Sorted so a caller diffing two listings, or a test, sees a stable order rather than the directory's.
     out.sort((a, b) => a.url.compareTo(b.url));
@@ -357,7 +396,11 @@ final class ValenceServer {
 
       final m = _manifest;
       if (m == null) {
-        await _text(req, HttpStatus.serviceUnavailable, 'no bundle is being served yet');
+        await _text(
+          req,
+          HttpStatus.serviceUnavailable,
+          'no bundle is being served yet',
+        );
         return;
       }
 
@@ -372,7 +415,11 @@ final class ValenceServer {
       if (_extensionOf(path) == null) {
         final entry = m.files[m.entry];
         if (entry == null) {
-          await _text(req, HttpStatus.internalServerError, 'manifest entry is missing');
+          await _text(
+            req,
+            HttpStatus.internalServerError,
+            'manifest entry is missing',
+          );
           return;
         }
         await _serveBundleFile(req, m, m.entry, entry);
@@ -403,7 +450,9 @@ final class ValenceServer {
       return;
     }
     // /_host/f/<id>, and nothing else. An unknown id is a 404 the caller can act on, never the entry page.
-    if (segments.length != 3 || segments[1] != 'f' || !_hostFileId.hasMatch(segments[2])) {
+    if (segments.length != 3 ||
+        segments[1] != 'f' ||
+        !_hostFileId.hasMatch(segments[2])) {
       await _text(req, HttpStatus.notFound, 'not found');
       return;
     }
@@ -418,7 +467,9 @@ final class ValenceServer {
     if (!hostFileContentTypes.contains(contentType)) {
       // Refused again at serve time, not only at publish time: one of the two checks will be the one that
       // is wrong, and serving a scriptable document here hands the page's nonce to attacker bytes.
-      _log('server: refusing /_host/f/$id, content type "$contentType" is not in the allow-list');
+      _log(
+        'server: refusing /_host/f/$id, content type "$contentType" is not in the allow-list',
+      );
       await _text(req, HttpStatus.internalServerError, 'bad content type');
       return;
     }
@@ -429,7 +480,10 @@ final class ValenceServer {
       // These bytes must never be a document, even if the type above is somehow wrong.
       ..headers.set('Content-Security-Policy', "default-src 'none'; sandbox")
       // The id is content-addressed by construction, so the bytes behind it never change.
-      ..headers.set(HttpHeaders.cacheControlHeader, 'private, max-age=31536000, immutable');
+      ..headers.set(
+        HttpHeaders.cacheControlHeader,
+        'private, max-age=31536000, immutable',
+      );
     await _send(req, res, file.readAsBytesSync());
   }
 
@@ -471,12 +525,17 @@ final class ValenceServer {
     // bytes are used. A size comparison is not a substitute: corruption that preserves length is precisely
     // what a hash is for (§2.4).
     if (!_verified.contains(entry.hash)) {
-      if (bytes.length != entry.size || sha256.convert(bytes).toString() != entry.hash) {
-        _log('server: cas file ${entry.hash} for $path failed its hash or size; deleting it');
+      if (bytes.length != entry.size ||
+          sha256.convert(bytes).toString() != entry.hash) {
+        _log(
+          'server: cas file ${entry.hash} for $path failed its hash or size; deleting it',
+        );
         try {
           file.deleteSync();
         } on Object catch (e) {
-          _log('server: could not delete the corrupt cas file ${entry.hash}: $e');
+          _log(
+            'server: could not delete the corrupt cas file ${entry.hash}: $e',
+          );
         }
         _corrupt.add(entry.hash);
         // 500. The next update check re-fetches it: for a pending bundle through step 6, and for the
@@ -501,7 +560,10 @@ final class ValenceServer {
         ..set(HttpHeaders.etagHeader, etag);
     }
     res.headers
-      ..set(HttpHeaders.contentTypeHeader, _extTypes[_extensionOf(path) ?? ''] ?? 'application/octet-stream')
+      ..set(
+        HttpHeaders.contentTypeHeader,
+        _extTypes[_extensionOf(path) ?? ''] ?? 'application/octet-stream',
+      )
       ..set('X-Content-Type-Options', 'nosniff');
     await _send(req, res, bytes);
   }
@@ -551,7 +613,8 @@ final class ValenceServer {
 /// bridge. A page served by anything else — another app that grabbed the port — has no nonce and gets
 /// `E_DENIED` on every message (§3).
 String _withNonce(String html, String nonce) {
-  final tag = '<meta name="valence-nonce" content="${const HtmlEscape().convert(nonce)}">';
+  final tag =
+      '<meta name="valence-nonce" content="${const HtmlEscape().convert(nonce)}">';
   final head = RegExp(r'<head[^>]*>', caseSensitive: false).firstMatch(html);
   if (head != null) {
     return html.replaceRange(head.end, head.end, tag);

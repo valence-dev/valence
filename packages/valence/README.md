@@ -112,7 +112,7 @@ The package cannot write native project files, so these are yours:
 | | |
 |---|---|
 | **Assets** | Declare `assets/valence/builtin/`, `assets/valence/builtin/files/` and `assets/valence/seed.db` in `pubspec.yaml`. Flutter asset directories are **not** recursive, so the two `builtin` lines are both needed. |
-| **Android `minSdk`** | 23 or later. `flutter_secure_storage`, which holds the bearer token and `secure.*` (contracts §4.4), needs the Keystore APIs added there. |
+| **Android `minSdk`** | 24 or later, the Flutter default. `flutter_local_notifications`, which backs the built-in reminders and is always part of the package, declares 24; `flutter_secure_storage`, which holds the bearer token and `secure.*` (contracts §4.4), needs 23. |
 | **Android cleartext** | `res/xml/network_security_config.xml` permitting cleartext for `127.0.0.1` **only**, referenced from `AndroidManifest.xml`. |
 | **Android backups** | `dataExtractionRules` and `fullBackupContent` excluding `valence/`. A restore should start clean from the built-in bundle. |
 | **iOS ATS** | The App Transport Security loopback exception. Never `NSAllowsArbitraryLoads`. |

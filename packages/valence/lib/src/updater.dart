@@ -19,7 +19,8 @@ import 'sync.dart';
 typedef ValenceAssetReader = Future<Uint8List> Function(String key);
 
 /// Runs [work] on the first post-frame callback. Injected so the updater is testable without a frame.
-void _postFrame(Future<void> Function() work) => SchedulerBinding.instance.addPostFrameCallback((_) => work());
+void _postFrame(Future<void> Function() work) =>
+    SchedulerBinding.instance.addPostFrameCallback((_) => work());
 
 /// The manifest fetch is capped, because it is read before anything about it is trusted.
 const _manifestSizeCap = 1024 * 1024;
@@ -134,8 +135,8 @@ final class ValenceUpdater {
     this._log = defaultValenceLogger,
     void Function(Future<void> Function())? afterFrame,
     this.onUpdateReady,
-  })  : _afterFrame = afterFrame ?? _postFrame,
-        _client = client ?? http.Client();
+  }) : _afterFrame = afterFrame ?? _postFrame,
+       _client = client ?? http.Client();
 
   /// The app's configuration.
   final ValenceConfig config;
@@ -204,8 +205,18 @@ final class ValenceUpdater {
   /// together: a reader that caught `reason` from the finished check and `offered` from the one now
   /// running would render "release null is held back by the rollout". The fields below are the
   /// *in-progress* check and are never read by [bundleStatus].
-  ({ValenceBundleReason reason, int? offered, int? checkedAt, int? requiredBridge}) _lastCheck =
-      (reason: ValenceBundleReason.idle, offered: null, checkedAt: null, requiredBridge: null);
+  ({
+    ValenceBundleReason reason,
+    int? offered,
+    int? checkedAt,
+    int? requiredBridge,
+  })
+  _lastCheck = (
+    reason: ValenceBundleReason.idle,
+    offered: null,
+    checkedAt: null,
+    requiredBridge: null,
+  );
 
   ValenceBundleReason _reason = ValenceBundleReason.idle;
   int? _offered;
@@ -228,7 +239,8 @@ final class ValenceUpdater {
   Future<void> restoreStorePolicy() async {
     if (!_policyFile.existsSync()) return;
     try {
-      final envelope = jsonDecode(_policyFile.readAsStringSync()) as Map<String, dynamic>;
+      final envelope =
+          jsonDecode(_policyFile.readAsStringSync()) as Map<String, dynamic>;
       final seq = envelope['seq'] as int;
       final raw = envelope['bytes'];
       // No bytes means "nothing is required, and this is the highest seq we have verified" — the
@@ -241,12 +253,13 @@ final class ValenceUpdater {
         return;
       }
       final m = await checkManifest(
-          bytes: base64Decode(raw as String),
-          signature: envelope['signature'] as String,
-          config: config,
-          state: state,
-          pointerSeq: seq,
-          checkHostVersion: false);
+        bytes: base64Decode(raw as String),
+        signature: envelope['signature'] as String,
+        config: config,
+        state: state,
+        pointerSeq: seq,
+        checkHostVersion: false,
+      );
       if (m.seq > _policySeq) {
         _policySeq = m.seq;
         _minHost = m.minHost;
@@ -265,10 +278,17 @@ final class ValenceUpdater {
     // downgrade defence — a replayed older policy is still refused by `m.seq <= _policySeq` — and keeps
     // a signature verification out of the §2.4 launch budget for an install that is not blocked.
     tmp.writeAsStringSync(
-        jsonEncode(m.minHost == null
+      jsonEncode(
+        m.minHost == null
             ? {'seq': m.seq}
-            : {'bytes': base64Encode(m.bytes), 'signature': signature, 'seq': m.seq}),
-        flush: true);
+            : {
+                'bytes': base64Encode(m.bytes),
+                'signature': signature,
+                'seq': m.seq,
+              },
+      ),
+      flush: true,
+    );
     tmp.renameSync(_policyFile.path);
     _policySeq = m.seq;
     _minHost = m.minHost;
@@ -303,7 +323,9 @@ final class ValenceUpdater {
   /// null. Steps 2, 5 and 7 stop on a perfectly healthy system, and step 7 can stay stopped for days.
   ///
   /// Returns the seq that became pending, or null.
-  Future<int?> checkForUpdate() => _checking ??= _checkOnce().then(_recordCheck).whenComplete(() => _checking = null);
+  Future<int?> checkForUpdate() => _checking ??= _checkOnce()
+      .then(_recordCheck)
+      .whenComplete(() => _checking = null);
 
   /// Publishes the outcome for `bundle.status` (§4.6).
   ///
@@ -317,7 +339,7 @@ final class ValenceUpdater {
       reason: _reason,
       offered: _offered,
       checkedAt: DateTime.now().millisecondsSinceEpoch,
-      requiredBridge: _requiredBridge
+      requiredBridge: _requiredBridge,
     );
     // Event-driven bundle.status reads must observe this check, after its lease is released.
     if (seq != null) onUpdateReady?.call(seq);
@@ -341,7 +363,11 @@ final class ValenceUpdater {
     final ({int seq, int rollout})? pointer;
     try {
       final res = await _client
-          .get(Uri.parse('${config.otaBase}/${config.appId}/channels/${config.channel}.json'))
+          .get(
+            Uri.parse(
+              '${config.otaBase}/${config.appId}/channels/${config.channel}.json',
+            ),
+          )
           .timeout(_pointerTimeout);
       if (res.statusCode != 200) {
         _log('update: step 1 stopped, pointer returned HTTP ${res.statusCode}');
@@ -353,7 +379,9 @@ final class ValenceUpdater {
       return _stop(ValenceBundleReason.offline);
     }
     if (pointer == null) {
-      _log('update: step 1 stopped, the pointer did not decode as {seq, rollout}');
+      _log(
+        'update: step 1 stopped, the pointer did not decode as {seq, rollout}',
+      );
       return _stop(ValenceBundleReason.offline);
     }
 
@@ -361,21 +389,29 @@ final class ValenceUpdater {
 
     // A pointer below `pending` means the team pulled that release.
     if (state.pending != null && pointer.seq < state.pending!) {
-      _log('update: pointer ${pointer.seq} is below pending ${state.pending}; dropping pending');
+      _log(
+        'update: pointer ${pointer.seq} is below pending ${state.pending}; dropping pending',
+      );
       state.pending = null;
       save();
     }
     final current = state.current ?? 0;
     if (pointer.seq <= current) {
-      _log('update: step 1 stopped, pointer ${pointer.seq} is not above current $current');
+      _log(
+        'update: step 1 stopped, pointer ${pointer.seq} is not above current $current',
+      );
       return _stop(ValenceBundleReason.uptodate);
     }
     if (state.bad.contains(pointer.seq)) {
-      _log('update: step 1 stopped, seq ${pointer.seq} is in bad for this install');
+      _log(
+        'update: step 1 stopped, seq ${pointer.seq} is in bad for this install',
+      );
       return _stop(ValenceBundleReason.bad);
     }
     if (state.pending != null && pointer.seq <= state.pending!) {
-      _log('update: step 1 stopped, seq ${pointer.seq} is not above pending ${state.pending}');
+      _log(
+        'update: step 1 stopped, seq ${pointer.seq} is not above pending ${state.pending}',
+      );
       return _stop(ValenceBundleReason.uptodate);
     }
     // `trial` belongs in this list. A trial is above `current` and has not committed, so without this
@@ -383,15 +419,19 @@ final class ValenceUpdater {
     // it. That stale `pending` then either survives the commit and re-trials a live bundle, or survives
     // the two-strike `bad` marking and resurrects a bundle this install has already rejected.
     if (state.trial != null && pointer.seq <= state.trial!) {
-      _log('update: step 1 stopped, seq ${pointer.seq} is not above the trial ${state.trial}');
+      _log(
+        'update: step 1 stopped, seq ${pointer.seq} is not above the trial ${state.trial}',
+      );
       return _stop(ValenceBundleReason.uptodate);
     }
 
     // --- Step 2: the rollout gate. ------------------------------------------
     final bucket = fnv1a32('${state.installId}:${pointer.seq}') % 100;
     if (bucket >= pointer.rollout) {
-      _log('update: step 2 stopped, this install is outside the ${pointer.rollout}% rollout '
-          'for seq ${pointer.seq} (cohort $bucket)');
+      _log(
+        'update: step 2 stopped, this install is outside the ${pointer.rollout}% rollout '
+        'for seq ${pointer.seq} (cohort $bucket)',
+      );
       return _stop(ValenceBundleReason.rollout);
     }
 
@@ -402,17 +442,23 @@ final class ValenceUpdater {
       final base = '${config.otaBase}/${config.appId}/manifests/${pointer.seq}';
       final mRes = await _client.get(Uri.parse('$base.json'));
       if (mRes.statusCode != 200) {
-        _log('update: step 3 stopped, manifest returned HTTP ${mRes.statusCode}');
+        _log(
+          'update: step 3 stopped, manifest returned HTTP ${mRes.statusCode}',
+        );
         return _stop(ValenceBundleReason.offline);
       }
       if (mRes.bodyBytes.length > _manifestSizeCap) {
-        _log('update: step 3 stopped, manifest is ${mRes.bodyBytes.length} bytes, over the '
-            '$_manifestSizeCap byte cap');
+        _log(
+          'update: step 3 stopped, manifest is ${mRes.bodyBytes.length} bytes, over the '
+          '$_manifestSizeCap byte cap',
+        );
         return _stop(ValenceBundleReason.toobig);
       }
       final sRes = await _client.get(Uri.parse('$base.json.sig'));
       if (sRes.statusCode != 200) {
-        _log('update: step 3 stopped, signature returned HTTP ${sRes.statusCode}');
+        _log(
+          'update: step 3 stopped, signature returned HTTP ${sRes.statusCode}',
+        );
         return _stop(ValenceBundleReason.offline);
       }
       bytes = mRes.bodyBytes;
@@ -439,12 +485,13 @@ final class ValenceUpdater {
         // allowing an incompatible manifest to establish a mandatory native policy.
         try {
           final policy = await checkManifest(
-              bytes: bytes,
-              signature: signature,
-              config: config,
-              state: state,
-              pointerSeq: pointer.seq,
-              checkHostVersion: false);
+            bytes: bytes,
+            signature: signature,
+            config: config,
+            state: state,
+            pointerSeq: pointer.seq,
+            checkHostVersion: false,
+          );
           _rememberStorePolicy(policy, signature);
           _requiredBridge = f.requiredBridge;
           return _stop(ValenceBundleReason.needsStoreUpdate);
@@ -466,8 +513,10 @@ final class ValenceUpdater {
       needed += e.value.size;
     }
     if (needed > config.bundleSizeCap) {
-      _log('update: step 5 stopped, seq ${m.seq} needs $needed new bytes, over the '
-          '${config.bundleSizeCap} byte cap');
+      _log(
+        'update: step 5 stopped, seq ${m.seq} needs $needed new bytes, over the '
+        '${config.bundleSizeCap} byte cap',
+      );
       return _stop(ValenceBundleReason.toobig);
     }
 
@@ -490,7 +539,12 @@ final class ValenceUpdater {
       }
 
       // --- Step 7: the data requirements. The updater *pulls* here. ---------
-      if (!await _satisfyDataRequirements(m, onLeaseAcquired: () => dataLeaseHeld = true)) return null;
+      if (!await _satisfyDataRequirements(
+        m,
+        onLeaseAcquired: () => dataLeaseHeld = true,
+      )) {
+        return null;
+      }
 
       // --- Step 8: make it pending. -----------------------------------------
       await manifestsDir.create(recursive: true);
@@ -526,16 +580,22 @@ final class ValenceUpdater {
     if (active == null || active.corrupt.isEmpty) return;
     final wanted = <String, ValenceFileEntry>{};
     for (final f in active.manifest.files.values) {
-      if (active.corrupt.contains(f.hash) && !_casFile(f.hash).existsSync()) wanted[f.hash] = f;
+      if (active.corrupt.contains(f.hash) && !_casFile(f.hash).existsSync()) {
+        wanted[f.hash] = f;
+      }
     }
     if (wanted.isEmpty) return;
-    _log('update: repairing ${wanted.length} corrupt file(s) of the active bundle ${active.manifest.seq}');
+    _log(
+      'update: repairing ${wanted.length} corrupt file(s) of the active bundle ${active.manifest.seq}',
+    );
     _inFlight.addAll(wanted.keys);
     try {
       await casDir.create(recursive: true);
       for (final e in wanted.entries) {
         if (!await _downloadCasFile(active.manifest, e.key, e.value)) {
-          _log('update: could not repair ${e.key}; the server will keep answering 500 for it');
+          _log(
+            'update: could not repair ${e.key}; the server will keep answering 500 for it',
+          );
         }
       }
     } on Object catch (e) {
@@ -545,10 +605,18 @@ final class ValenceUpdater {
     }
   }
 
-  Future<bool> _downloadCasFile(ValenceManifest m, String hash, ValenceFileEntry entry) async {
-    final res = await _client.get(Uri.parse('${config.otaBase}/${config.appId}/files/$hash'));
+  Future<bool> _downloadCasFile(
+    ValenceManifest m,
+    String hash,
+    ValenceFileEntry entry,
+  ) async {
+    final res = await _client.get(
+      Uri.parse('${config.otaBase}/${config.appId}/files/$hash'),
+    );
     if (res.statusCode != 200) {
-      _log('update: step 6 stopped, file $hash returned HTTP ${res.statusCode}');
+      _log(
+        'update: step 6 stopped, file $hash returned HTTP ${res.statusCode}',
+      );
       _reason = ValenceBundleReason.offline;
       return false;
     }
@@ -556,7 +624,9 @@ final class ValenceUpdater {
     // Check 7: each downloaded file's sha256 and size, before it is given its content-addressed name.
     // A mismatch here is `rejected`, not `offline`: the bytes arrived and are not the published bytes.
     if (bytes.length != entry.size) {
-      _log('update: step 6 stopped, file $hash is ${bytes.length} bytes, manifest says ${entry.size}');
+      _log(
+        'update: step 6 stopped, file $hash is ${bytes.length} bytes, manifest says ${entry.size}',
+      );
       _reason = ValenceBundleReason.rejected;
       return false;
     }
@@ -578,7 +648,10 @@ final class ValenceUpdater {
   /// during a bump are the old schemas, so a newly required pair has no other route onto the device.
   /// A step 7 written as "make sure the pairs are synced" can never pass: `pending` stays null for ever
   /// and the app silently stops updating, with no user-visible symptom.
-  Future<bool> _satisfyDataRequirements(ValenceManifest m, {required void Function() onLeaseAcquired}) async {
+  Future<bool> _satisfyDataRequirements(
+    ValenceManifest m, {
+    required void Function() onLeaseAcquired,
+  }) async {
     if (m.requiresData.isEmpty) return true;
     // Take the §5.6 lease first. This is a second sync path on the same triggers as the ordinary one, so
     // without the lease a host runs two concurrent syncs over the same pair. Failing to acquire is not a
@@ -605,11 +678,13 @@ final class ValenceUpdater {
       } on Object catch (e) {
         _log('update: step 7 could not read who holds the lease: $e');
       }
-      _log(held == null || held.leaseKind == null
-          ? 'update: step 7 stopped, another sync holds the lease after a 5-second wait (released before '
-              'this line, so the next check should get it); the next check retries'
-          : 'update: step 7 stopped, another sync holds the lease after a 5-second wait '
-              'holder=${held.leaseKind} heldForMs=${held.leaseAgeMs}; the next check retries');
+      _log(
+        held == null || held.leaseKind == null
+            ? 'update: step 7 stopped, another sync holds the lease after a 5-second wait (released before '
+                  'this line, so the next check should get it); the next check retries'
+            : 'update: step 7 stopped, another sync holds the lease after a 5-second wait '
+                  'holder=${held.leaseKind} heldForMs=${held.leaseAgeMs}; the next check retries',
+      );
       _reason = ValenceBundleReason.busy;
       return false;
     }
@@ -623,7 +698,9 @@ final class ValenceUpdater {
     };
     if (wanted.isEmpty) return true;
     if (config.syncBase.isEmpty) {
-      _log('update: step 7 stopped, seq ${m.seq} needs ${_pairs(wanted)} but no syncBase is configured');
+      _log(
+        'update: step 7 stopped, seq ${m.seq} needs ${_pairs(wanted)} but no syncBase is configured',
+      );
       _reason = ValenceBundleReason.waitingForData;
       return false;
     }
@@ -632,8 +709,10 @@ final class ValenceUpdater {
     for (final e in wanted.entries) {
       final budget = config.dataSizeCap - (sync.bytesApplied - before);
       if (budget <= 0) {
-        _log('update: step 7 stopped, seq ${m.seq} hit the ${config.dataSizeCap} byte data cap '
-            'before ${e.key} v${e.value}; backing off');
+        _log(
+          'update: step 7 stopped, seq ${m.seq} hit the ${config.dataSizeCap} byte data cap '
+          'before ${e.key} v${e.value}; backing off',
+        );
         _reason = ValenceBundleReason.toobig;
         return false;
       }
@@ -645,13 +724,17 @@ final class ValenceUpdater {
         // the same reason: the app's own data cap. Reporting that as `waitingForData` sends the developer
         // to look at a server that is answering perfectly (§4.6).
         if (sync.budgetExhausted) {
-          _log('update: step 7 stopped, seq ${m.seq} hit the ${config.dataSizeCap} byte data cap '
-              'during ${e.key} v${e.value}; backing off');
+          _log(
+            'update: step 7 stopped, seq ${m.seq} hit the ${config.dataSizeCap} byte data cap '
+            'during ${e.key} v${e.value}; backing off',
+          );
           _reason = ValenceBundleReason.toobig;
           return false;
         }
       } on Object catch (err) {
-        _log('update: step 7 stopped, seq ${m.seq} is waiting for ${e.key} v${e.value}: $err');
+        _log(
+          'update: step 7 stopped, seq ${m.seq} is waiting for ${e.key} v${e.value}: $err',
+        );
         _reason = ValenceBundleReason.waitingForData;
         return false;
       }
@@ -664,14 +747,17 @@ final class ValenceUpdater {
         if (!(after[e.key]?.contains(e.value) ?? false)) e.key: e.value,
     };
     if (short.isNotEmpty) {
-      _log('update: step 7 stopped, seq ${m.seq} is still waiting for ${_pairs(short)}');
+      _log(
+        'update: step 7 stopped, seq ${m.seq} is still waiting for ${_pairs(short)}',
+      );
       _reason = ValenceBundleReason.waitingForData;
       return false;
     }
     return true;
   }
 
-  static String _pairs(Map<String, int> pairs) => pairs.entries.map((e) => '${e.key} v${e.value}').join(', ');
+  static String _pairs(Map<String, int> pairs) =>
+      pairs.entries.map((e) => '${e.key} v${e.value}').join(', ');
 
   // ===========================================================================
   // §2.4 Activation state machine
@@ -690,7 +776,9 @@ final class ValenceUpdater {
     // bare `serving == trial` is satisfied on every launch, counts a failure each time, reaches two
     // strikes and marks whatever is being served bad.
     if (state.trial != null && state.serving == state.trial) {
-      _log('update: the last UI start showed trial ${state.trial} and did not confirm it');
+      _log(
+        'update: the last UI start showed trial ${state.trial} and did not confirm it',
+      );
       await countFailure();
     }
 
@@ -701,13 +789,19 @@ final class ValenceUpdater {
       // backwards, which can leave a `pending` behind a `current` or a floor that a later commit raised.
       final current = state.current ?? 0;
       if (pending <= current) {
-        _log('update: dropping pending $pending, which is not above current $current');
+        _log(
+          'update: dropping pending $pending, which is not above current $current',
+        );
         state.pending = null;
       } else if (pending < state.floor) {
-        _log('update: dropping pending $pending, which is below the floor ${state.floor}');
+        _log(
+          'update: dropping pending $pending, which is below the floor ${state.floor}',
+        );
         state.pending = null;
       } else if (state.bad.contains(pending)) {
-        _log('update: dropping pending $pending, which is in bad for this install');
+        _log(
+          'update: dropping pending $pending, which is in bad for this install',
+        );
         state.pending = null;
         // A dropped pending is a change to the kept set, so what it referenced becomes collectable.
         scheduleGarbageCollect();
@@ -743,11 +837,22 @@ final class ValenceUpdater {
     final current = state.current;
     if (current != null) {
       final manifest = await _loadManifest(current, enforceFloor: true);
-      if (manifest != null && manifest.seq >= state.floor && !state.bad.contains(manifest.seq)) return manifest;
+      if (manifest != null &&
+          manifest.seq >= state.floor &&
+          !state.bad.contains(manifest.seq)) {
+        return manifest;
+      }
     }
-    final builtin = await _loadBuiltinManifest(install: true, enforceFloor: true);
-    if (builtin == null || builtin.seq < state.floor || state.bad.contains(builtin.seq)) {
-      throw StateError('development needs a valid installed bundle above the floor');
+    final builtin = await _loadBuiltinManifest(
+      install: true,
+      enforceFloor: true,
+    );
+    if (builtin == null ||
+        builtin.seq < state.floor ||
+        state.bad.contains(builtin.seq)) {
+      throw StateError(
+        'development needs a valid installed bundle above the floor',
+      );
     }
     return builtin;
   }
@@ -763,7 +868,9 @@ final class ValenceUpdater {
       }
       // The manifest is gone, which should be impossible because garbage collection keeps it. Treat it as
       // a failed trial rather than refusing to start.
-      _log('update: trial ${state.trial} has no manifest on disk; counting it as a failure');
+      _log(
+        'update: trial ${state.trial} has no manifest on disk; counting it as a failure',
+      );
       await countFailure();
       save();
     }
@@ -774,7 +881,9 @@ final class ValenceUpdater {
         save();
         return current;
       }
-      _log('update: current ${state.current} has no manifest on disk; falling back to the built-in bundle');
+      _log(
+        'update: current ${state.current} has no manifest on disk; falling back to the built-in bundle',
+      );
     }
     // install: true, not a bare load. Serving a built-in manifest whose files never passed check 7 means
     // the server 404s the entry page and the user gets a blank screen with nothing in the log — so a
@@ -825,8 +934,10 @@ final class ValenceUpdater {
     if (refused != null && refused == id.fingerprint) {
       if (_refusalLogged != refused) {
         _refusalLogged = refused;
-        _log('update: the built-in bundle ${id.seq} was refused; skipping step 1 until a store update '
-            'changes it or the host it runs on');
+        _log(
+          'update: the built-in bundle ${id.seq} was refused; skipping step 1 until a store update '
+          'changes it or the host it runs on',
+        );
       }
       return;
     }
@@ -871,7 +982,9 @@ final class ValenceUpdater {
     // A store install is user-initiated and is itself the replacement, so it overrides an earlier OTA
     // judgement rather than being blocked by it.
     if (state.bad.remove(builtin.seq)) {
-      _log('update: built-in ${builtin.seq} was in bad; a store install clears that');
+      _log(
+        'update: built-in ${builtin.seq} was in bad; a store install clears that',
+      );
     }
     save();
     _log('update: installed the built-in bundle ${builtin.seq} as current');
@@ -918,7 +1031,9 @@ final class ValenceUpdater {
   Future<void> countFailure() async {
     final trial = state.trial;
     if (trial == null) {
-      _log('update: no trial, so nothing to count as a failure and nothing to mark bad');
+      _log(
+        'update: no trial, so nothing to count as a failure and nothing to mark bad',
+      );
       return;
     }
     _countFailureFor(trial);
@@ -934,7 +1049,9 @@ final class ValenceUpdater {
   /// be retried for ever without reaching two strikes.
   void giveUpOnTrial(int trial) {
     if (state.trial != trial) {
-      _log('update: trial $trial is no longer the trial; counting nothing against ${state.trial}');
+      _log(
+        'update: trial $trial is no longer the trial; counting nothing against ${state.trial}',
+      );
       return;
     }
     _countFailureFor(trial);
@@ -947,8 +1064,10 @@ final class ValenceUpdater {
   /// way — an overlay is disposable by construction — but the log must not name the wrong bundle.
   Future<void> dropGivenUpCaches(int trial) async {
     if (state.trial != trial && state.trial != null) {
-      _log('update: the trial changed to ${state.trial} under the rollback of $trial; '
-          'dropping overlays anyway, because the given-up bundle wrote them');
+      _log(
+        'update: the trial changed to ${state.trial} under the rollback of $trial; '
+        'dropping overlays anyway, because the given-up bundle wrote them',
+      );
     }
     await store.clearCaches();
   }
@@ -962,7 +1081,9 @@ final class ValenceUpdater {
       state.trialFails = 0;
       // Without this, the stale pending promotes the bundle straight back with trialFails reset, for ever.
       if (state.pending != null && state.pending! <= trial) {
-        _log('update: dropping pending ${state.pending}, at or below the bundle just marked bad');
+        _log(
+          'update: dropping pending ${state.pending}, at or below the bundle just marked bad',
+        );
         state.pending = null;
       }
       _log('update: trial $trial failed twice; marking it bad');
@@ -988,7 +1109,9 @@ final class ValenceUpdater {
     state.trialFails = 0;
     state.serving = null;
     if (state.pending != null && state.pending! <= trialManifest.seq) {
-      _log('update: dropping pending ${state.pending}, at or below the committed ${trialManifest.seq}');
+      _log(
+        'update: dropping pending ${state.pending}, at or below the committed ${trialManifest.seq}',
+      );
       state.pending = null;
     }
     if (trialManifest.floor > state.floor) state.floor = trialManifest.floor;
@@ -1020,7 +1143,9 @@ final class ValenceUpdater {
     }
     final current = state.current ?? 0;
     if (pending <= current || pending < state.floor) {
-      _log('update: applyUpdate dropping pending $pending (current $current, floor ${state.floor})');
+      _log(
+        'update: applyUpdate dropping pending $pending (current $current, floor ${state.floor})',
+      );
       state.pending = null;
       save();
       return null;
@@ -1069,7 +1194,12 @@ final class ValenceUpdater {
     final revision = _publicationRevision;
     final publishing = Map<int, ValenceManifest>.of(_publishing);
     final keptSeqs = <int>{
-      ...[state.current, state.previous, state.pending, state.trial].whereType<int>(),
+      ...[
+        state.current,
+        state.previous,
+        state.pending,
+        state.trial,
+      ].whereType<int>(),
       ...publishing.keys,
     };
     final builtin = await _loadBuiltinManifest();
@@ -1077,7 +1207,11 @@ final class ValenceUpdater {
 
     final keptManifests = <ValenceManifest>[];
     for (final seq in keptSeqs) {
-      final m = publishing[seq] ?? ((builtin != null && seq == builtin.seq) ? builtin : await _loadManifest(seq));
+      final m =
+          publishing[seq] ??
+          ((builtin != null && seq == builtin.seq)
+              ? builtin
+              : await _loadManifest(seq));
       if (m != null) keptManifests.add(m);
     }
 
@@ -1095,7 +1229,9 @@ final class ValenceUpdater {
       for (final e in manifestsDir.listSync()) {
         if (e is! File) continue;
         final name = e.uri.pathSegments.last;
-        final seq = int.tryParse(name.replaceAll(RegExp(r'\.json(\.sig)?$'), ''));
+        final seq = int.tryParse(
+          name.replaceAll(RegExp(r'\.json(\.sig)?$'), ''),
+        );
         if (seq == null || keptSeqs.contains(seq)) continue;
         try {
           e.deleteSync();
@@ -1137,7 +1273,9 @@ final class ValenceUpdater {
     // `pending` whose data is gone. Nothing re-pulls it either: step 1 of §2.3 stops once
     // `pointer.seq <= pending`. Publication retains the same lease through durable pending state.
     if (!await sync.acquireLease()) {
-      _log('gc: another sync holds the lease; leaving read-only pairs to the next collection');
+      _log(
+        'gc: another sync holds the lease; leaving read-only pairs to the next collection',
+      );
       return;
     }
     try {
@@ -1150,7 +1288,11 @@ final class ValenceUpdater {
           if (revision != _publicationRevision) return;
           _log('gc: dropping unrequired read-only pair ${e.key} v$schema');
           try {
-            await store.dropPair(e.key, schema, writableBuckets: config.writableBuckets);
+            await store.dropPair(
+              e.key,
+              schema,
+              writableBuckets: config.writableBuckets,
+            );
           } on Object catch (err) {
             _log('gc: could not drop ${e.key} v$schema: $err');
           }
@@ -1165,9 +1307,12 @@ final class ValenceUpdater {
   // Manifest loading
   // ===========================================================================
 
-  File _casFile(String hash) => File('${casDir.path}${Platform.pathSeparator}$hash');
-  File _manifestFile(int seq) => File('${manifestsDir.path}${Platform.pathSeparator}$seq.json');
-  File _signatureFile(int seq) => File('${manifestsDir.path}${Platform.pathSeparator}$seq.json.sig');
+  File _casFile(String hash) =>
+      File('${casDir.path}${Platform.pathSeparator}$hash');
+  File _manifestFile(int seq) =>
+      File('${manifestsDir.path}${Platform.pathSeparator}$seq.json');
+  File _signatureFile(int seq) =>
+      File('${manifestsDir.path}${Platform.pathSeparator}$seq.json.sig');
 
   /// Loads a manifest already on disk, re-running checks 1, 2, 5 and 6.
   ///
@@ -1175,7 +1320,10 @@ final class ValenceUpdater {
   /// and the signature is cheap next to the cost of serving an unsigned bundle. Check 3 is skipped (there
   /// is no pointer here). Check 4 is normally deferred to promotion; [enforceFloor] includes it in
   /// canonical order for development schema selection.
-  Future<ValenceManifest?> _loadManifest(int seq, {bool enforceFloor = false}) async {
+  Future<ValenceManifest?> _loadManifest(
+    int seq, {
+    bool enforceFloor = false,
+  }) async {
     final file = _manifestFile(seq);
     final sig = _signatureFile(seq);
     if (!file.existsSync() || !sig.existsSync()) return null;
@@ -1184,7 +1332,10 @@ final class ValenceUpdater {
         bytes: file.readAsBytesSync(),
         signature: sig.readAsStringSync(),
         config: config,
-        state: ValenceState(installId: state.installId, floor: enforceFloor ? state.floor : 0),
+        state: ValenceState(
+          installId: state.installId,
+          floor: enforceFloor ? state.floor : 0,
+        ),
         pointerSeq: null,
       );
     } on ValenceCheckFailure catch (f) {
@@ -1211,17 +1362,26 @@ final class ValenceUpdater {
   ///
   /// With [install] set, any of its files missing from CAS are written there first, through check 7 — the
   /// same path an OTA bundle takes, minus check 3, because a built-in bundle has no pointer.
-  Future<ValenceManifest?> _loadBuiltinManifest({bool install = false, bool enforceFloor = false}) async {
-    if (_builtinCache != null && !install && !enforceFloor) return _builtinCache;
+  Future<ValenceManifest?> _loadBuiltinManifest({
+    bool install = false,
+    bool enforceFloor = false,
+  }) async {
+    if (_builtinCache != null && !install && !enforceFloor) {
+      return _builtinCache;
+    }
     final Uint8List bytes;
     final String signature;
     try {
       bytes = await _readAsset('${config.builtinAssetDir}/manifest.json');
-      signature = utf8.decode(await _readAsset('${config.builtinAssetDir}/manifest.json.sig'));
+      signature = utf8.decode(
+        await _readAsset('${config.builtinAssetDir}/manifest.json.sig'),
+      );
     } on Object catch (e) {
       _builtinFailure = 'it is missing from ${config.builtinAssetDir} ($e)';
       _builtinMissing = true;
-      _log('update: no built-in bundle in assets (${config.builtinAssetDir}): $e');
+      _log(
+        'update: no built-in bundle in assets (${config.builtinAssetDir}): $e',
+      );
       return null;
     }
     _builtinMissing = false;
@@ -1231,7 +1391,10 @@ final class ValenceUpdater {
         bytes: bytes,
         signature: signature,
         config: config,
-        state: ValenceState(installId: state.installId, floor: enforceFloor ? state.floor : 0),
+        state: ValenceState(
+          installId: state.installId,
+          floor: enforceFloor ? state.floor : 0,
+        ),
         pointerSeq: null,
       );
     } on ValenceCheckFailure catch (f) {
@@ -1245,14 +1408,21 @@ final class ValenceUpdater {
       for (final f in m.files.values) {
         final target = _casFile(f.hash);
         if (target.existsSync()) continue;
-        final data = await _readAsset('${config.builtinAssetDir}/files/${f.hash}');
+        final data = await _readAsset(
+          '${config.builtinAssetDir}/files/${f.hash}',
+        );
         // Check 7, on the built-in bundle too: an asset can be repacked by a build step.
-        if (data.length != f.size || sha256.convert(data).toString() != f.hash) {
+        if (data.length != f.size ||
+            sha256.convert(data).toString() != f.hash) {
           _builtinFailure = 'check 7: file ${f.hash} failed its hash or size';
-          _log('update: built-in file ${f.hash} failed its hash or size; refusing the built-in bundle');
+          _log(
+            'update: built-in file ${f.hash} failed its hash or size; refusing the built-in bundle',
+          );
           return null;
         }
-        final tmp = File('${casDir.path}${Platform.pathSeparator}tmp-${f.hash}');
+        final tmp = File(
+          '${casDir.path}${Platform.pathSeparator}tmp-${f.hash}',
+        );
         await tmp.writeAsBytes(data, flush: true);
         await tmp.rename(target.path);
       }
@@ -1260,7 +1430,8 @@ final class ValenceUpdater {
       // came from the store or over the air.
       if (!_manifestFile(m.seq).existsSync()) {
         await _manifestFile(m.seq).writeAsBytes(m.bytes, flush: true);
-        await _signatureFile(m.seq).writeAsString(signature.trim(), flush: true);
+        await _signatureFile(m.seq)
+            .writeAsString(signature.trim(), flush: true);
       }
     }
     _builtinCache = m;

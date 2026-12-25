@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `permission_handler` 13.1.1 (was 12.x): fixes a crash when another plugin's activity result arrives with the install-packages request code. 13.x needs `compileSdk` 37, the floor since 0.5; no host changes.
+- The README now gives the Android minimum as `minSdk` 24 (the built-in reminders plugin's floor and the Flutter default), not 23.
+- Source formatted with the current Dart formatter. No behaviour change.
+
 ## 0.5.0-beta.2 (2026-12-06)
 
 - **Fixed: a push notification tap no longer opens its screen again after Android restarts the app in the background.** 0.5.0-beta.1 fixed this for deep links and reminder taps; push taps now get the same treatment. No host change needed.

@@ -26,16 +26,20 @@ void diagnosticLog(ValenceLogger log, String message) {
 /// Observes a database future without imposing a timeout or changing its result.
 /// Labels must be fixed source names, never SQL, arguments or exception text.
 Future<T> logDatabaseWait<T>(
-    String operation, Future<T> Function() action, ValenceLogger log) async {
+  String operation,
+  Future<T> Function() action,
+  ValenceLogger log,
+) async {
   final watch = Stopwatch()..start();
   final id = ++_nextWaitId;
   final isolate = Isolate.current.hashCode;
   var waited = false;
   var completed = false;
   void report(String status) => diagnosticLog(
-      log,
-      'store: $status operation=$operation '
-      'id=$id isolate=$isolate elapsedMs=${watch.elapsedMilliseconds}');
+    log,
+    'store: $status operation=$operation '
+    'id=$id isolate=$isolate elapsedMs=${watch.elapsedMilliseconds}',
+  );
   final timer = Timer.periodic(const Duration(seconds: 10), (_) {
     waited = true;
     report('waiting');
@@ -73,7 +77,9 @@ final class StartupTrace {
   void complete() {
     _report('complete');
     diagnosticLog(
-        log, 'startup: complete elapsedMs=${_watch.elapsedMilliseconds}');
+      log,
+      'startup: complete elapsedMs=${_watch.elapsedMilliseconds}',
+    );
   }
 
   /// Reports only the active phase, leaving the caller to rethrow unchanged.
@@ -82,8 +88,9 @@ final class StartupTrace {
   void _report(String status) {
     final elapsed = _watch.elapsedMilliseconds;
     diagnosticLog(
-        log,
-        'startup: phase=$_phase status=$status elapsedMs=$elapsed '
-        'phaseMs=${elapsed - _started}');
+      log,
+      'startup: phase=$_phase status=$status elapsedMs=$elapsed '
+      'phaseMs=${elapsed - _started}',
+    );
   }
 }

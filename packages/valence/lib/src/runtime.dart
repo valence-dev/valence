@@ -36,8 +36,7 @@ import 'updater.dart';
 import 'wire.dart';
 
 export 'config.dart' show ValenceConfig, ValenceSyncMode;
-export 'cookies.dart'
-    show ValenceCookieJar, ValenceCookies, secureCookieJarKey;
+export 'cookies.dart' show ValenceCookieJar, ValenceCookies, secureCookieJarKey;
 export 'log.dart' show ValenceLogger, defaultValenceLogger;
 export 'links.dart' show ValenceLink, ValenceLinks;
 export 'manifest.dart'
@@ -210,7 +209,8 @@ final class Valence {
       // but the verified root page can still load without restoring anyone's route or draft.
       restoration.clear();
       _log(
-          'restoration: account could not be checked; starting with an empty task snapshot');
+        'restoration: account could not be checked; starting with an empty task snapshot',
+      );
     }
     restoration.activate(seq);
     // Android hands an Activity it recreates for a retained task the intent that first started it, so
@@ -220,20 +220,28 @@ final class Valence {
     final pushTap = push?.launchIdentity;
     if (link != null && restoration.wasDelivered('link:$link')) {
       links.discardLaunch();
-      _log('restoration: this task already delivered its launch link; not replaying it');
+      _log(
+        'restoration: this task already delivered its launch link; not replaying it',
+      );
     }
     if (tap != null && restoration.wasDelivered('notification:$tap')) {
       _notifications!.discardLaunch();
-      _log('restoration: this task already delivered its launch notification; not replaying it');
+      _log(
+        'restoration: this task already delivered its launch notification; not replaying it',
+      );
     }
     if (pushTap != null && restoration.wasDelivered('push:$pushTap')) {
       push!.discardLaunch();
-      _log('restoration: this task already delivered its launch push tap; not replaying it');
+      _log(
+        'restoration: this task already delivered its launch push tap; not replaying it',
+      );
     }
     final launch = launchDestination;
     if (launch != null && restoration.route != '/') {
-      _log('restoration: a $launch launch destination pre-empts the restored route '
-          '${restoration.route}; starting at / and keeping the saved draft');
+      _log(
+        'restoration: a $launch launch destination pre-empts the restored route '
+        '${restoration.route}; starting at / and keeping the saved draft',
+      );
       restoration.preemptRoute();
     }
   }
@@ -323,13 +331,21 @@ final class Valence {
 
       // The database lives *outside* valence/, because it holds user data and should be backed up.
       trace.start('store');
-      final store =
-          await _openStore(config, support, documentsDir, log, databaseFactory);
+      final store = await _openStore(
+        config,
+        support,
+        documentsDir,
+        log,
+        databaseFactory,
+      );
       await store.revokeCachesExcept(
-          config.cacheBuckets.difference(config.writableBuckets));
+        config.cacheBuckets.difference(config.writableBuckets),
+      );
       if (!store.isWal) {
-        log('store: journal_mode is "${store.journalMode}", not wal; the concurrency the data layer '
-            'assumes is not available on this filesystem');
+        log(
+          'store: journal_mode is "${store.journalMode}", not wal; the concurrency the data layer '
+          'assumes is not available on this filesystem',
+        );
       }
 
       trace.start('state');
@@ -353,8 +369,9 @@ final class Valence {
         state: state,
         stateFile: stateFile,
         casDir: Directory('${dir.path}${Platform.pathSeparator}cas'),
-        manifestsDir:
-            Directory('${dir.path}${Platform.pathSeparator}manifests'),
+        manifestsDir: Directory(
+          '${dir.path}${Platform.pathSeparator}manifests',
+        ),
         store: store,
         sync: sync,
         readAsset: readAsset,
@@ -381,17 +398,20 @@ final class Valence {
       await valence.cookies.revoke();
       valence.links = links;
       links.onOpened = (link) => valence.emit(
-          eventScript('link.opened', {'url': link.url, 'path': link.path}));
-      links.onLaunchDelivered =
-          (url) => valence.restoration.markDelivered('link:$url');
+        eventScript('link.opened', {'url': link.url, 'path': link.path}),
+      );
+      links.onLaunchDelivered = (url) =>
+          valence.restoration.markDelivered('link:$url');
       // The widget attaches later, so route the urgent-update callback through the runtime.
       updater.onUpdateReady = (seq) => valence.onUpdateReady?.call(seq);
       updater.onChecked = () {
         if (config.bundleCheckedEvent) {
-          valence._emitState(eventScript('bundle.checked', {
-            'reason': updater.lastReason.name,
-            'requiredBridge': updater.lastRequiredBridge,
-          }));
+          valence._emitState(
+            eventScript('bundle.checked', {
+              'reason': updater.lastReason.name,
+              'requiredBridge': updater.lastRequiredBridge,
+            }),
+          );
         }
       };
       // §4.4: a rejected token is the page's problem to fix, so it has to reach the page. Buffered like
@@ -427,13 +447,14 @@ final class Valence {
       valence.push = push;
       if (push != null) {
         trace.start('push');
-        push.onLaunchDelivered =
-            (identity) => valence.restoration.markDelivered('push:$identity');
+        push.onLaunchDelivered = (identity) =>
+            valence.restoration.markDelivered('push:$identity');
         await push.start(
-            emit: valence.emit,
-            sync: () async {
-              await valence.syncNow();
-            });
+          emit: valence.emit,
+          sync: () async {
+            await valence.syncNow();
+          },
+        );
       }
 
       trace.complete();
@@ -468,10 +489,11 @@ final class Valence {
   /// The optional §4.5.1 cookie jar. Held for the runtime's lifetime, so one secure-storage read serves
   /// every request rather than one per call. Empty and inert unless the build granted an origin.
   late final ValenceCookies cookies = ValenceCookies(
-      jar: config.cookieJar,
-      origins: config.httpOrigins,
-      secure: secure,
-      log: _log);
+    jar: config.cookieJar,
+    origins: config.httpOrigins,
+    secure: secure,
+    log: _log,
+  );
 
   /// Deep links captured on UI startup. Background workers do not start this listener.
   late final ValenceLinks links;
@@ -485,7 +507,9 @@ final class Valence {
   ValencePush get _push =>
       push ??
       (throw const BridgeError(
-          BridgeErrorCode.unsupported, 'push is not configured'));
+        BridgeErrorCode.unsupported,
+        'push is not configured',
+      ));
 
   /// FCM registration token for the installation, never an authentication token.
   Future<String?> pushToken() => _push.token();
@@ -514,8 +538,10 @@ final class Valence {
   /// Store-build opt-in. OTA configuration cannot enable native notification handling.
   ValenceNotifications get notifications =>
       _notifications ??
-      (throw const BridgeError(BridgeErrorCode.unsupported,
-          'local notifications are disabled in this host'));
+      (throw const BridgeError(
+        BridgeErrorCode.unsupported,
+        'local notifications are disabled in this host',
+      ));
 
   void _notificationEmit(String script) {
     if (_view != null) {
@@ -557,8 +583,10 @@ final class Valence {
   Future<void> checkBundleUpdate() async {
     final check = onCheckForUpdate;
     if (_view == null || check == null) {
-      throw const BridgeError(BridgeErrorCode.unsupported,
-          'the attached host does not support explicit update checks');
+      throw const BridgeError(
+        BridgeErrorCode.unsupported,
+        'the attached host does not support explicit update checks',
+      );
     }
     await check();
   }
@@ -587,7 +615,7 @@ final class Valence {
     return view == null
         ? 1
         : ValenceAppearance.fromMediaQuery(MediaQueryData.fromView(view))
-            .fontScale;
+              .fontScale;
   }
 
   /// Detaches only the view being disposed, so it cannot authorize permission prompts.
@@ -606,8 +634,8 @@ final class Valence {
     // The server can delete a rotted CAS file and answer 500, but it cannot re-fetch one: §2.3 step 1
     // stops on `pointer.seq <= current`, so a bundle that is already current never reaches step 6. The
     // updater has to be told where to look (§2.4, "CAS integrity is re-checked lazily").
-    updater.repairFrom =
-        () => (manifest: manifest, corrupt: server.corruptHashes);
+    updater.repairFrom = () =>
+        (manifest: manifest, corrupt: server.corruptHashes);
   }
 
   /// Forgets the server and the bundle the host widget has just taken down (§2.5).
@@ -639,7 +667,8 @@ final class Valence {
       asset = await rootBundle.load(config.seedAsset);
     } on Object catch (e) {
       _log(
-          'seed: no bundled seed at ${config.seedAsset} ($e); the app starts with an empty store');
+        'seed: no bundled seed at ${config.seedAsset} ($e); the app starts with an empty store',
+      );
       return;
     }
     // The host build plus the asset length: the build alone misses a seed changed by an OTA-era rebuild
@@ -649,47 +678,59 @@ final class Valence {
         await store.hostPrefGet(_seedStamp) == stamp && seedFile.existsSync();
     if (done) {
       _log(
-          'seed: skipped; completion marker matches host build and asset length');
+        'seed: skipped; completion marker matches host build and asset length',
+      );
       return;
     }
     try {
       await seedFile.writeAsBytes(asset.buffer.asUint8List(), flush: true);
     } on Object catch (e) {
-      _log('seed: could not write $seedPath ($e); existing store retained; '
-          'the next launch will retry');
+      _log(
+        'seed: could not write $seedPath ($e); existing store retained; '
+        'the next launch will retry',
+      );
       return;
     }
     try {
-      final counts = await store
-          .importSeed(seedPath, config.dataSchemas, additionalSchemas: {
-        for (final e in config.seedSchemas.entries)
-          if (config.dataSchemas.containsKey(e.key) &&
-              !config.writableBuckets.contains(e.key))
-            e.key: e.value,
-      });
+      final counts = await store.importSeed(
+        seedPath,
+        config.dataSchemas,
+        additionalSchemas: {
+          for (final e in config.seedSchemas.entries)
+            if (config.dataSchemas.containsKey(e.key) &&
+                !config.writableBuckets.contains(e.key))
+              e.key: e.value,
+        },
+      );
       final moved = counts.values.fold<int>(0, (a, b) => a + b);
       if (moved > 0) _log('seed: imported $counts');
     } on Object catch (e) {
-      _log('seed: import incomplete: $e; earlier pairs may have committed; '
-          'completion marker unchanged; the next launch will retry');
+      _log(
+        'seed: import incomplete: $e; earlier pairs may have committed; '
+        'completion marker unchanged; the next launch will retry',
+      );
       return;
     }
     // Retry only the marker, never a row import that already committed. The bound and delay match
     // _openStore; non-lock errors cannot be healed by waiting. A failed marker is safe to retry next
     // launch because importSeed checks each pair's current cursor, not the seed's older snapshot.
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       try {
         await store.hostPrefSet(_seedStamp, stamp);
         if (attempt > 0) _log('seed: completion marker recorded after retry');
         return;
       } on Object catch (e) {
         if (attempt >= 4 || !isDatabaseLocked(e)) {
-          _log('seed: rows imported; completion marker not recorded: $e; '
-              'existing rows retained; the next launch will retry');
+          _log(
+            'seed: rows imported; completion marker not recorded: $e; '
+            'existing rows retained; the next launch will retry',
+          );
           return;
         }
-        _log('seed: completion marker database locked; retrying in one second '
-            'operation=seed.marker attempt=${attempt + 1}');
+        _log(
+          'seed: completion marker database locked; retrying in one second '
+          'operation=seed.marker attempt=${attempt + 1}',
+        );
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
@@ -753,21 +794,22 @@ final class Valence {
   ///
   /// Reads state the host already keeps, so a page may poll it: it never starts a network request.
   ValenceBundleStatus bundleStatus() => ValenceBundleStatus(
-        serving: _manifest?.seq ?? 0,
-        pending: state.pending,
-        trial: state.trial,
-        reason: updater.lastReason,
-        offered: updater.lastOffered,
-        checkedAt: updater.lastCheckedAt,
-        requiredBridge: updater.lastRequiredBridge,
-        minHost: updater.minHost,
-      );
+    serving: _manifest?.seq ?? 0,
+    pending: state.pending,
+    trial: state.trial,
+    reason: updater.lastReason,
+    offered: updater.lastOffered,
+    checkedAt: updater.lastCheckedAt,
+    requiredBridge: updater.lastRequiredBridge,
+    minHost: updater.minHost,
+  );
 
   /// Reads the pending manifest's signed urgency without changing the synchronous API.
   Future<ValenceBundleStatus> bundleStatusWithUrgency() async {
     final pending = state.pending;
-    final urgent =
-        pending == null ? null : await updater.pendingUrgent(pending);
+    final urgent = pending == null
+        ? null
+        : await updater.pendingUrgent(pending);
     final status = bundleStatus();
     return ValenceBundleStatus(
       serving: status.serving,
@@ -784,13 +826,13 @@ final class Valence {
 
   /// `app.info`.
   ValenceAppInfo appInfo() => ValenceAppInfo(
-        platform: Platform.operatingSystem,
-        host: hostBuild,
-        bridge: config.bridgeVersion,
-        bundle: _manifest?.seq ?? 0,
-        locale: Platform.localeName,
-        fontScale: _fontScale,
-      );
+    platform: Platform.operatingSystem,
+    host: hostBuild,
+    bridge: config.bridgeVersion,
+    bundle: _manifest?.seq ?? 0,
+    locale: Platform.localeName,
+    fontScale: _fontScale,
+  );
 
   /// The schema `data.*` resolves [bucket] against.
   ///
@@ -823,10 +865,18 @@ final class Valence {
   /// `data.list`. The host clamps `limit`, rather than trusting the page (§4.2).
   ///
   /// [after] resumes strictly after that key, which is how a page reads a bucket larger than the clamp.
-  Future<List<ValenceRow>> dataList(String bucket,
-          {String? prefix, int? limit, String? after}) =>
-      store.list(bucket, schemaFor(bucket),
-          prefix: prefix, limit: limit, after: after);
+  Future<List<ValenceRow>> dataList(
+    String bucket, {
+    String? prefix,
+    int? limit,
+    String? after,
+  }) => store.list(
+    bucket,
+    schemaFor(bucket),
+    prefix: prefix,
+    limit: limit,
+    after: after,
+  );
 
   /// `data.count`. Live rows only, resolved against the same schema as [dataList].
   Future<int> dataCount(String bucket, {String? prefix}) =>
@@ -849,8 +899,10 @@ final class Valence {
     // every later run, because push is replayed from the outbox: one bad key and no write in that bucket
     // ever reaches the server again, with no method the page could use to clear it (§5.5).
     if (key == '.' || key == '..') {
-      throw BridgeError(BridgeErrorCode.params,
-          '"$key" is not a usable key; a server cannot address it');
+      throw BridgeError(
+        BridgeErrorCode.params,
+        '"$key" is not a usable key; a server cannot address it',
+      );
     }
     // Checked here, and the put started in the same synchronous step, so there is no await between the
     // two for a switch to begin in. See [_switchingAccount].
@@ -861,8 +913,12 @@ final class Valence {
         'was written, so make the write again once auth.setToken settles (contracts §4.4)',
       );
     }
-    final write =
-        store.put(bucket, key, value, opId: ValenceState.newInstallId());
+    final write = store.put(
+      bucket,
+      key,
+      value,
+      opId: ValenceState.newInstallId(),
+    );
     _writesInFlight.add(write);
     try {
       await write;
@@ -885,24 +941,34 @@ final class Valence {
     final schema = schemaFor(bucket);
     if (config.writableBuckets.contains(bucket)) {
       throw const BridgeError(
-          BridgeErrorCode.denied, 'data.cache requires a read-only bucket');
+        BridgeErrorCode.denied,
+        'data.cache requires a read-only bucket',
+      );
     }
     if (!config.cacheBuckets.contains(bucket)) {
-      throw const BridgeError(BridgeErrorCode.denied,
-          'data.cache requires a compiled cache bucket grant');
+      throw const BridgeError(
+        BridgeErrorCode.denied,
+        'data.cache requires a compiled cache bucket grant',
+      );
     }
     if (key == '.' || key == '..') {
       throw const BridgeError(
-          BridgeErrorCode.params, 'data.cache refuses dot-segment keys');
+        BridgeErrorCode.params,
+        'data.cache refuses dot-segment keys',
+      );
     }
     if (_switchingAccount) {
-      throw const BridgeError(BridgeErrorCode.internal,
-          'an account change is in progress; cache again once auth.setToken settles');
+      throw const BridgeError(
+        BridgeErrorCode.internal,
+        'an account change is in progress; cache again once auth.setToken settles',
+      );
     }
     if (_rollingBack) {
-      throw const BridgeError(BridgeErrorCode.denied,
-          'this bundle has been given up on and its cache is being dropped; the page that replaces '
-          'it will fetch again (contracts §5.5.1)');
+      throw const BridgeError(
+        BridgeErrorCode.denied,
+        'this bundle has been given up on and its cache is being dropped; the page that replaces '
+        'it will fetch again (contracts §5.5.1)',
+      );
     }
     // Join synchronously, before an account transition can start. Its clear waits for this write.
     final write = store.cache(bucket, schema, key, value);
@@ -945,10 +1011,11 @@ final class Valence {
       for (final bucket in {
         ...result.buckets,
         ...schemas.keys,
-        ...config.writableBuckets
+        ...config.writableBuckets,
       }) {
-        final schema =
-            config.writableBuckets.contains(bucket) ? 1 : schemas[bucket] ?? 1;
+        final schema = config.writableBuckets.contains(bucket)
+            ? 1
+            : schemas[bucket] ?? 1;
         final usn = await store.maxUsn(bucket, schema);
         if (_lastSeenUsn[bucket] != usn) {
           _lastSeenUsn[bucket] = usn;
@@ -1023,18 +1090,31 @@ final class Valence {
   /// with one recorded, is an account switch: it refuses to run over queued writes unless
   /// [discardPending] is set, and then clears every writable bucket before the new token is stored.
   /// An app that never passes [account] keeps the 0.3 behaviour — the token changes and no row moves.
-  Future<void> authSetToken(String? token,
-      {String? account, bool discardPending = false}) {
-    final result = _authTail.then((_) =>
-        _setAuthToken(token, account: account, discardPending: discardPending));
+  Future<void> authSetToken(
+    String? token, {
+    String? account,
+    bool discardPending = false,
+  }) {
+    final result = _authTail.then(
+      (_) => _setAuthToken(
+        token,
+        account: account,
+        discardPending: discardPending,
+      ),
+    );
     // A refused switch must not poison the queue for the user's next attempt.
-    _authTail =
-        result.then<void>((_) {}, onError: (Object error, StackTrace stack) {});
+    _authTail = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
     return result;
   }
 
-  Future<void> _setAuthToken(String? token,
-      {String? account, required bool discardPending}) async {
+  Future<void> _setAuthToken(
+    String? token, {
+    String? account,
+    required bool discardPending,
+  }) async {
     final next = (account == null || account.isEmpty) ? null : account;
     // `null` only. An empty string clears the token exactly as it did before R13 — a refresh loop that
     // yields '' on failure, or an app's uninitialised state field, must not be read as "this is a
@@ -1049,14 +1129,18 @@ final class Valence {
         recorded != null && (signOut || (next != null && next != recorded));
     if (!switching) {
       await _storeToken(token, signOut: signOut, next: next);
-      restoration.bindAccount(signOut ? null : next ?? recorded,
-          adopt: recorded == null && !signOut);
+      restoration.bindAccount(
+        signOut ? null : next ?? recorded,
+        adopt: recorded == null && !signOut,
+      );
       return;
     }
-    await _switchAccount(token,
-        from: recorded,
-        to: signOut ? null : next,
-        discardPending: discardPending);
+    await _switchAccount(
+      token,
+      from: recorded,
+      to: signOut ? null : next,
+      discardPending: discardPending,
+    );
   }
 
   /// Writes the token, and the recorded id when the call named one.
@@ -1065,8 +1149,11 @@ final class Valence {
   /// second wipe of data that is already gone. On a switch the new id replaces it; on a refresh it is
   /// unchanged; an app that passes no id at all leaves whatever was recorded alone, which is what makes
   /// a Dart-side refresh loop calling authSetToken(newToken) harmless.
-  Future<void> _storeToken(String? token,
-      {required bool signOut, required String? next}) async {
+  Future<void> _storeToken(
+    String? token, {
+    required bool signOut,
+    required String? next,
+  }) async {
     // Identity first, token second — the same order as [_switchAccount], and for the same reason.
     // Secure storage writes one key at a time, so a keystore failure or a process death between the
     // two writes has to leave the *safe* half committed. On an adoption (nothing recorded yet) the
@@ -1103,8 +1190,12 @@ final class Valence {
     // write admitted during them is a write this switch cannot attribute to either account.
     _switchingAccount = true;
     try {
-      await _switchAccountUnderGuard(token,
-          from: from, to: to, discardPending: discardPending);
+      await _switchAccountUnderGuard(
+        token,
+        from: from,
+        to: to,
+        discardPending: discardPending,
+      );
     } finally {
       _switchingAccount = false;
     }
@@ -1143,27 +1234,31 @@ final class Valence {
           // Its own caller already has the error; here it only has to be finished.
         }
       }
-      final (rows, ops) = await store.clearWritable(config.writableBuckets,
-          discardPending: discardPending);
+      final (rows, ops) = await store.clearWritable(
+        config.writableBuckets,
+        discardPending: discardPending,
+      );
       _log(
-          'auth: account switch from "$from" to ${to == null ? 'signed out' : '"$to"'} cleared $rows '
-          'row(s) and $ops queued write(s) from ${config.writableBuckets.length} writable bucket(s)');
+        'auth: account switch from "$from" to ${to == null ? 'signed out' : '"$to"'} cleared $rows '
+        'row(s) and $ops queued write(s) from ${config.writableBuckets.length} writable bucket(s)',
+      );
       // A writable bucket the app has since dropped from its config keeps its rows here, because the
       // clear can only name the buckets it is told about. Say so: those rows belong to the account that
       // just left, and the page can still read them.
       final known = {
         ...config.writableBuckets,
         ...config.dataSchemas.keys,
-        ...?_manifest?.requiresData.keys
+        ...?_manifest?.requiresData.keys,
       };
       final orphans = [
         for (final b in (await store.allPairs()).keys)
-          if (!known.contains(b)) b
+          if (!known.contains(b)) b,
       ];
       if (orphans.isNotEmpty) {
         _log(
-            'auth: ${orphans.join(', ')} hold rows and are in neither "writable" nor "data"; the switch '
-            'could not clear them, so the previous account is still readable there');
+          'auth: ${orphans.join(', ')} hold rows and are in neither "writable" nor "data"; the switch '
+          'could not clear them, so the previous account is still readable there',
+        );
       }
       // Inside the lease: a sync starting between the clear and the token write would pull the previous
       // account's rows straight back under the previous account's token, because the header is built
@@ -1188,9 +1283,14 @@ final class Valence {
       _lastSeenUsn[bucket] = 0;
     }
     if (config.writableBuckets.isNotEmpty || config.cacheBuckets.isNotEmpty) {
-      emit(eventScript('sync.changed', {
-        'buckets': {...config.writableBuckets, ...config.cacheBuckets}.toList()
-      }));
+      emit(
+        eventScript('sync.changed', {
+          'buckets': {
+            ...config.writableBuckets,
+            ...config.cacheBuckets,
+          }.toList(),
+        }),
+      );
     }
   }
 
@@ -1209,34 +1309,44 @@ final class Valence {
     String? method,
     Object? headers,
     String? body,
-  }) =>
-      ValenceHttp(
-        origins: config.httpOrigins,
-        maxBodyBytes: config.httpMaxBodyBytes,
-        cookies: cookies,
-        token: config.authToken ?? secure.authToken,
-        onUnauthorized: () =>
-            emit(eventScript('auth.expired', const <String, Object?>{})),
-        // The same value `app.online` reports, read at the moment the request failed rather than
-        // sampled by the page from a second source at some other instant (§4.5, §4.6).
-        online: () => _online,
-      ).request(url: url, method: method, headers: headers, body: body);
+  }) => ValenceHttp(
+    origins: config.httpOrigins,
+    maxBodyBytes: config.httpMaxBodyBytes,
+    cookies: cookies,
+    token: config.authToken ?? secure.authToken,
+    onUnauthorized: () =>
+        emit(eventScript('auth.expired', const <String, Object?>{})),
+    // The same value `app.online` reports, read at the moment the request failed rather than
+    // sampled by the page from a second source at some other instant (§4.5, §4.6).
+    online: () => _online,
+  ).request(url: url, method: method, headers: headers, body: body);
 
-  late final _imageShare =
-      ValenceImageShare(manifest: () => manifest, casDir: updater.casDir);
+  late final _imageShare = ValenceImageShare(
+    manifest: () => manifest,
+    casDir: updater.casDir,
+  );
 
   /// `share.image`: bounded PNG/JPEG bytes or an active signed bundle path (§4.11).
-  Future<String> shareImage(
-          {String? bytes, String? path, String? fileName, String? caption}) =>
-      _imageShare.share(
-          bytes: bytes, path: path, fileName: fileName, caption: caption);
+  Future<String> shareImage({
+    String? bytes,
+    String? path,
+    String? fileName,
+    String? caption,
+  }) => _imageShare.share(
+    bytes: bytes,
+    path: path,
+    fileName: fileName,
+    caption: caption,
+  );
 
   /// `app.openStore`. Destination is compiled configuration, never page input.
   Future<void> openStore() async {
     final url = storeUrl;
     if (url == null) {
       throw const BridgeError(
-          BridgeErrorCode.unsupported, 'store destination is not configured');
+        BridgeErrorCode.unsupported,
+        'store destination is not configured',
+      );
     }
     await openExternal(url.toString());
   }
@@ -1256,7 +1366,9 @@ final class Valence {
     }
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       throw BridgeError(
-          BridgeErrorCode.internal, 'nothing on this device could open $url');
+        BridgeErrorCode.internal,
+        'nothing on this device could open $url',
+      );
     }
   }
 
@@ -1301,12 +1413,16 @@ final class Valence {
   ///
   /// This is the only path from native bytes to the page: the bridge carries JSON only, capped at
   /// [maxMessageBytes] in each direction (§4.2).
-  Future<String> publishHostFile(List<int> bytes,
-      {required String contentType}) {
+  Future<String> publishHostFile(
+    List<int> bytes, {
+    required String contentType,
+  }) {
     final server = _server;
     if (server == null) {
       throw BridgeError(
-          BridgeErrorCode.internal, 'the loopback server is not bound yet');
+        BridgeErrorCode.internal,
+        'the loopback server is not bound yet',
+      );
     }
     return server.publishHostFile(bytes, contentType: contentType);
   }
@@ -1324,7 +1440,9 @@ final class Valence {
     final server = _server;
     if (server == null) {
       throw BridgeError(
-          BridgeErrorCode.internal, 'the loopback server is not bound yet');
+        BridgeErrorCode.internal,
+        'the loopback server is not bound yet',
+      );
     }
     return server.revokeHostFile(url);
   }
@@ -1337,7 +1455,9 @@ final class Valence {
     final server = _server;
     if (server == null) {
       throw BridgeError(
-          BridgeErrorCode.internal, 'the loopback server is not bound yet');
+        BridgeErrorCode.internal,
+        'the loopback server is not bound yet',
+      );
     }
     return server.listHostFiles();
   }
@@ -1367,15 +1487,22 @@ final class Valence {
     final support = supportDir ?? await getApplicationSupportDirectory();
     final ValenceStore store;
     try {
-      store =
-          await _openStore(config, support, documentsDir, log, databaseFactory);
+      store = await _openStore(
+        config,
+        support,
+        documentsDir,
+        log,
+        databaseFactory,
+      );
     } on Object catch (e) {
       // A background run that cannot even open the store has not observed anything, and the UI isolate
       // holding the file is itself about to sync. `busy` is the honest answer and the one the page's
       // freshness line already knows how to not lie about; a throw would be a WorkManager FAILURE instead.
       if (!isDatabaseLocked(e)) rethrow;
-      log('sync: the UI isolate holds the database, so this background run did not start '
-          'kind=${kind.name}');
+      log(
+        'sync: the UI isolate holds the database, so this background run did not start '
+        'kind=${kind.name}',
+      );
       return const ValenceSyncResult([], 0, false, ValenceSyncReason.busy);
     }
     // The same token the UI isolate uses (§4.4). There is no page to tell about a 401 here, so
@@ -1396,7 +1523,10 @@ final class Valence {
     // Traced on the way out as well as inside `run`: a WorkManager cancellation tears the isolate down
     // with no `finally` to run, so "entered" with no "left" is what a lease this run failed to release
     // looks like in the log — which is the evidence C F-44 spent four iterations unable to produce.
-    diagnosticLog(log, 'sync: background isolate entered kind=${kind.name} pid=$pid');
+    diagnosticLog(
+      log,
+      'sync: background isolate entered kind=${kind.name} pid=$pid',
+    );
     try {
       return await sync.run(readSchemas: config.dataSchemas);
     } on Object catch (e) {
@@ -1408,13 +1538,18 @@ final class Valence {
       // above reports: a WorkManager FAILURE buys an exponential backoff for a condition that clears in
       // seconds, on a job Android has already rescheduled (K F-80). Non-locks still reach the job.
       if (!isDatabaseLocked(e)) rethrow;
-      log('sync: the database was locked finishing this background run, so its result is incomplete '
-          'kind=${kind.name} pid=$pid');
+      log(
+        'sync: the database was locked finishing this background run, so its result is incomplete '
+        'kind=${kind.name} pid=$pid',
+      );
       return const ValenceSyncResult([], 0, false, ValenceSyncReason.failed);
     } finally {
       // Observational, so a throwing sink cannot turn a completed background sync into a WorkManager
       // FAILURE — and cannot be the reason the lease it is tracing goes unreleased.
-      diagnosticLog(log, 'sync: background isolate left kind=${kind.name} pid=$pid');
+      diagnosticLog(
+        log,
+        'sync: background isolate left kind=${kind.name} pid=$pid',
+      );
     }
   }
 
@@ -1447,13 +1582,15 @@ final class Valence {
     // the lock is refused before the connection that would wait on it exists. The budget matches the sync
     // lease's own five seconds, after which the caller decides — `backgroundSync` reports `busy`, and
     // `open` rethrows, because an app with no store cannot start.
-    for (var attempt = 0;; attempt++) {
+    for (var attempt = 0; ; attempt++) {
       try {
         return await ValenceStore.open(path, factory: factory, log: log);
       } on Object catch (e) {
         if (attempt >= 4 || !isDatabaseLocked(e)) rethrow;
-        log('store: the database is locked by another isolate; retrying in one second '
-            'operation=runtime.openStore attempt=${attempt + 1}');
+        log(
+          'store: the database is locked by another isolate; retrying in one second '
+          'operation=runtime.openStore attempt=${attempt + 1}',
+        );
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
@@ -1515,7 +1652,9 @@ final class Valence {
       );
     }
     if (moved.isNotEmpty) {
-      log('store: moved the 0.3 database to ${File(path).parent.path} (${moved.join(', ')})');
+      log(
+        'store: moved the 0.3 database to ${File(path).parent.path} (${moved.join(', ')})',
+      );
     }
   }
 

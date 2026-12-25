@@ -179,39 +179,38 @@ final class ValenceConfig {
     int? httpMaxBodyBytes,
     Set<String>? linkOrigins,
     Set<String>? permissionKinds,
-  }) =>
-      ValenceConfig(
-        appId: appId,
-        iosAppId: iosAppId,
-        keyring: keyring,
-        bridgeVersion: bridgeVersion,
-        otaBase: otaBase ?? this.otaBase,
-        syncBase: syncBase ?? this.syncBase,
-        syncMode: syncMode ?? this.syncMode,
-        writableBuckets: writableBuckets,
-        dataSchemas: dataSchemas,
-        cacheBuckets: cacheBuckets ?? this.cacheBuckets,
-        bundleCheckedEvent: bundleCheckedEvent ?? this.bundleCheckedEvent,
-        seedSchemas: seedSchemas,
-        channel: channel ?? this.channel,
-        bundleSizeCap: bundleSizeCap ?? this.bundleSizeCap,
-        dataSizeCap: dataSizeCap ?? this.dataSizeCap,
-        readyTimeout: readyTimeout ?? this.readyTimeout,
-        updateInterval: updateInterval ?? this.updateInterval,
-        pullPageLimit: pullPageLimit ?? this.pullPageLimit,
-        databaseName: databaseName,
-        builtinAssetDir: builtinAssetDir,
-        seedAsset: seedAsset,
-        authToken: authToken ?? this.authToken,
-        httpOrigins: httpOrigins ?? this.httpOrigins,
-        httpMaxBodyBytes: httpMaxBodyBytes ?? this.httpMaxBodyBytes,
-        cookieJar: cookieJar,
-        linkOrigins: linkOrigins ?? this.linkOrigins,
-        permissionKinds: permissionKinds ?? this.permissionKinds,
-        notificationsEnabled: notificationsEnabled,
-        notificationIcon: notificationIcon,
-        notificationEventFields: notificationEventFields,
-      );
+  }) => ValenceConfig(
+    appId: appId,
+    iosAppId: iosAppId,
+    keyring: keyring,
+    bridgeVersion: bridgeVersion,
+    otaBase: otaBase ?? this.otaBase,
+    syncBase: syncBase ?? this.syncBase,
+    syncMode: syncMode ?? this.syncMode,
+    writableBuckets: writableBuckets,
+    dataSchemas: dataSchemas,
+    cacheBuckets: cacheBuckets ?? this.cacheBuckets,
+    bundleCheckedEvent: bundleCheckedEvent ?? this.bundleCheckedEvent,
+    seedSchemas: seedSchemas,
+    channel: channel ?? this.channel,
+    bundleSizeCap: bundleSizeCap ?? this.bundleSizeCap,
+    dataSizeCap: dataSizeCap ?? this.dataSizeCap,
+    readyTimeout: readyTimeout ?? this.readyTimeout,
+    updateInterval: updateInterval ?? this.updateInterval,
+    pullPageLimit: pullPageLimit ?? this.pullPageLimit,
+    databaseName: databaseName,
+    builtinAssetDir: builtinAssetDir,
+    seedAsset: seedAsset,
+    authToken: authToken ?? this.authToken,
+    httpOrigins: httpOrigins ?? this.httpOrigins,
+    httpMaxBodyBytes: httpMaxBodyBytes ?? this.httpMaxBodyBytes,
+    cookieJar: cookieJar,
+    linkOrigins: linkOrigins ?? this.linkOrigins,
+    permissionKinds: permissionKinds ?? this.permissionKinds,
+    notificationsEnabled: notificationsEnabled,
+    notificationIcon: notificationIcon,
+    notificationEventFields: notificationEventFields,
+  );
 }
 
 /// A store destination derived only from the native build's configuration.
@@ -223,8 +222,9 @@ final class ValenceConfig {
 Uri? valenceStoreUrl(ValenceConfig config, String platform) {
   final target = platform.toLowerCase();
   if (target == 'android') {
-    return Uri.https(
-        'play.google.com', '/store/apps/details', {'id': config.appId});
+    return Uri.https('play.google.com', '/store/apps/details', {
+      'id': config.appId,
+    });
   }
   final id = config.iosAppId;
   if (target == 'ios' && id != null && RegExp(r'^[0-9]{1,20}$').hasMatch(id)) {

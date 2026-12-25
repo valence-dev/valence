@@ -57,7 +57,7 @@ final class ValenceLinks {
           'content',
           'intent',
           'about',
-          'blob'
+          'blob',
         }.contains(scheme) ||
         (scheme != 'https' && uri.hasPort)) {
       return null;
@@ -94,25 +94,34 @@ final class ValenceLinks {
   }
 
   /// Starts early; dependency callbacks let tests exercise startup races without a device.
-  Future<void> start(
-      {Future<String?> Function()? getInitial, Stream<String>? stream}) async {
+  Future<void> start({
+    Future<String?> Function()? getInitial,
+    Stream<String>? stream,
+  }) async {
     if (_subscription != null || _closed || origins.isEmpty) return;
     final plugin = getInitial == null || stream == null ? AppLinks() : null;
     final queued = <String>[];
     var starting = true;
-    _subscription = (stream ?? plugin!.stringLinkStream).listen((uri) {
-      if (starting) {
-        // ponytail: keep only the latest 16 startup intents; the UI mailbox is latest-wins.
-        if (queued.length == 16) queued.removeAt(0);
-        queued.add(uri);
-      } else {
-        receive(uri);
-      }
-    }, onError: (Object _) {/* Do not log URLs or platform error details. */});
+    _subscription = (stream ?? plugin!.stringLinkStream).listen(
+      (uri) {
+        if (starting) {
+          // ponytail: keep only the latest 16 startup intents; the UI mailbox is latest-wins.
+          if (queued.length == 16) queued.removeAt(0);
+          queued.add(uri);
+        } else {
+          receive(uri);
+        }
+      },
+      onError: (Object _) {
+        /* Do not log URLs or platform error details. */
+      },
+    );
     String? launch;
     try {
       launch = await (getInitial ?? plugin!.getInitialLinkString)();
-    } on Exception {/* No initial intent is a valid startup. */}
+    } on Exception {
+      /* No initial intent is a valid startup. */
+    }
     if (_closed) return;
     if (launch != null) receive(launch);
     _pendingIsLaunch = _pending != null;

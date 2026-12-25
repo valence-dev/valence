@@ -12,14 +12,15 @@ ValencePush createFirebasePush({ValenceLogger log = defaultValenceLogger}) =>
     ValencePush(transport: FirebasePushTransport(), log: log);
 
 ValencePushMessage _message(RemoteMessage message) => ValencePushMessage(
-      id: message.messageId,
-      data: message.data,
-      title: message.notification?.title,
-      body: message.notification?.body,
-      hasNotification: message.notification != null,
-      image: message.notification?.android?.imageUrl ??
-          message.notification?.apple?.imageUrl,
-    );
+  id: message.messageId,
+  data: message.data,
+  title: message.notification?.title,
+  body: message.notification?.body,
+  hasNotification: message.notification != null,
+  image:
+      message.notification?.android?.imageUrl ??
+      message.notification?.apple?.imageUrl,
+);
 
 /// FCM on Android and APNs through FCM on iOS (experimental and untested).
 /// Initialize Firebase before constructing this transport.
@@ -44,7 +45,10 @@ final class FirebasePushTransport implements ValencePushTransport {
   Future<String> permission({required bool request}) async {
     final settings = request
         ? await _messaging.requestPermission(
-            alert: true, badge: true, sound: true)
+            alert: true,
+            badge: true,
+            sound: true,
+          )
         : await _messaging.getNotificationSettings();
     return settings.authorizationStatus.name;
   }

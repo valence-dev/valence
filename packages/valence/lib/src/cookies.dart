@@ -41,8 +41,13 @@ final class ValenceCookieJar {
 
 /// One cookie, optionally retaining the receipt time of an opted-in session cookie.
 final class _Jarred {
-  const _Jarred(this.name, this.value, this.path, this.expires,
-      [this.sessionStartedAt]);
+  const _Jarred(
+    this.name,
+    this.value,
+    this.path,
+    this.expires, [
+    this.sessionStartedAt,
+  ]);
 
   final String name;
   final String value;
@@ -83,8 +88,7 @@ final class ValenceCookies {
         uri.origin != policy.origin) {
       refusal = 'is not an exact, normalised HTTP(S) origin';
     } else if (uri.scheme == 'http' && !loopback.contains(uri.host)) {
-      refusal =
-          'is cleartext and not loopback, so the jar would replay a credential in the clear';
+      refusal = 'is cleartext and not loopback, so the jar would replay a credential in the clear';
     } else if (origins.isNotEmpty && !origins.contains(uri.origin)) {
       refusal = 'is not in http.origins, so http.request can never reach it';
     } else {
@@ -93,8 +97,9 @@ final class ValenceCookies {
     if (refusal != null) {
       _sealed = true;
       _log(
-          'cookies: refusing the configured jar — "${policy.origin}" $refusal; no cookie will be '
-          'sent or stored. Fix http.cookieJar and run codegen, which refuses this too');
+        'cookies: refusing the configured jar — "${policy.origin}" $refusal; no cookie will be '
+        'sent or stored. Fix http.cookieJar and run codegen, which refuses this too',
+      );
     }
   }
 
@@ -194,8 +199,9 @@ final class ValenceCookies {
     // otherwise have its cookies adopted by whatever origin this build happens to configure.
     if (_origin != policy.origin && (_origin != null || _cookies.isNotEmpty)) {
       _log(
-          'cookies: the stored jar is ${_origin == null ? 'of no recorded origin' : 'of $_origin'}, '
-          'not ${policy.origin}; clearing ${_cookies.length} cookie(s)');
+        'cookies: the stored jar is ${_origin == null ? 'of no recorded origin' : 'of $_origin'}, '
+        'not ${policy.origin}; clearing ${_cookies.length} cookie(s)',
+      );
       await _revokeOrSeal();
     }
   }
@@ -208,7 +214,8 @@ final class ValenceCookies {
       _sealed = true;
       _cookies.clear();
       _log(
-          'cookies: could not revoke the stored jar ($e); the jar is disabled for this launch');
+        'cookies: could not revoke the stored jar ($e); the jar is disabled for this launch',
+      );
     }
   }
 
@@ -251,12 +258,17 @@ final class ValenceCookies {
   /// ponytail: optional rather than required, because the jar's own tests absorb without a request to
   /// attribute it to, and `ValenceHttp` is the only caller in the package. Make it required the moment a
   /// second production caller appears — an absorb with no generation is the bug this closes.
-  Future<void> absorb(Uri url, Iterable<String> setCookies,
-      {int? atGeneration}) async {
+  Future<void> absorb(
+    Uri url,
+    Iterable<String> setCookies, {
+    int? atGeneration,
+  }) async {
     if (!owns(url) || setCookies.isEmpty) return;
     if (atGeneration != null && atGeneration != _generation) {
-      _log('cookies: dropped ${setCookies.length} Set-Cookie value(s) from '
-          '${url.origin}; the jar was cleared while the request was in flight');
+      _log(
+        'cookies: dropped ${setCookies.length} Set-Cookie value(s) from '
+        '${url.origin}; the jar was cleared while the request was in flight',
+      );
       return;
     }
     await _load();
@@ -278,14 +290,16 @@ final class ValenceCookies {
           domain.replaceFirst(RegExp(r'^\.'), '').toLowerCase() !=
               url.host.toLowerCase()) {
         _log(
-            'cookies: ignored "${parsed.name}" scoped to Domain=$domain, not ${url.host}');
+          'cookies: ignored "${parsed.name}" scoped to Domain=$domain, not ${url.host}',
+        );
         continue;
       }
       // The jar's own origin may be cleartext loopback (§4.5.1's carve-out, which the reference example
       // uses), and a `Secure` cookie is a server asking for the opposite of that. Honour the ask.
       if (parsed.secure && url.scheme != 'https') {
         _log(
-            'cookies: ignored Secure cookie "${parsed.name}"; ${url.origin} is not HTTPS');
+          'cookies: ignored Secure cookie "${parsed.name}"; ${url.origin} is not HTTPS',
+        );
         continue;
       }
       // RFC 6265: Max-Age wins over Expires, and zero or less is a deletion.
@@ -304,21 +318,31 @@ final class ValenceCookies {
         sessionStartedAt = _now();
         expires = sessionStartedAt.add(Duration(days: days));
       }
-      final next = _Jarred(parsed.name, parsed.value,
-          _defaultPath(parsed.path, url), expires, sessionStartedAt);
+      final next = _Jarred(
+        parsed.name,
+        parsed.value,
+        _defaultPath(parsed.path, url),
+        expires,
+        sessionStartedAt,
+      );
       if (next.size > maxCookieBytes) {
-        _log('cookies: dropped "${next.name}", ${next.size} bytes over the '
-            '$maxCookieBytes-byte cookie limit');
+        _log(
+          'cookies: dropped "${next.name}", ${next.size} bytes over the '
+          '$maxCookieBytes-byte cookie limit',
+        );
         continue;
       }
       final replacing = _cookies[next.name];
-      final total = _cookies.values.fold<int>(0, (n, c) => n + c.size) -
+      final total =
+          _cookies.values.fold<int>(0, (n, c) => n + c.size) -
           (replacing?.size ?? 0) +
           next.size;
       if (replacing == null && _cookies.length >= maxCookies ||
           total > maxJarBytes) {
-        _log('cookies: dropped "${next.name}"; the jar is at its '
-            '$maxCookies-cookie / $maxJarBytes-byte limit');
+        _log(
+          'cookies: dropped "${next.name}"; the jar is at its '
+          '$maxCookies-cookie / $maxJarBytes-byte limit',
+        );
         continue;
       }
       _cookies[next.name] = next;
@@ -353,8 +377,10 @@ final class ValenceCookies {
             expires is! int) {
           continue;
         }
-        var deadline =
-            DateTime.fromMillisecondsSinceEpoch(expires, isUtc: true);
+        var deadline = DateTime.fromMillisecondsSinceEpoch(
+          expires,
+          isUtc: true,
+        );
         DateTime? started;
         if (row.containsKey('sessionStartedAt')) {
           final received = row['sessionStartedAt'];
@@ -403,22 +429,26 @@ final class ValenceCookies {
             'path': c.path,
             'expires': c.expires!.toUtc().millisecondsSinceEpoch,
             if (c.sessionStartedAt != null)
-              'sessionStartedAt':
-                  c.sessionStartedAt!.toUtc().millisecondsSinceEpoch,
+              'sessionStartedAt': c.sessionStartedAt!
+                  .toUtc()
+                  .millisecondsSinceEpoch,
           },
     ];
     try {
       await _secure.write(
-          secureCookieJarKey,
-          rows.isEmpty
-              ? null
-              : jsonEncode({'origin': jar?.origin, 'cookies': rows}));
+        secureCookieJarKey,
+        rows.isEmpty
+            ? null
+            : jsonEncode({'origin': jar?.origin, 'cookies': rows}),
+      );
     } on Object catch (e) {
       if (revoking) {
         _sealed = true;
         _cookies.clear();
-        _log('cookies: could not persist the reduced session grant ($e); '
-            'the jar is disabled for this launch');
+        _log(
+          'cookies: could not persist the reduced session grant ($e); '
+          'the jar is disabled for this launch',
+        );
         return;
       }
       // The jar still works for this process. Failing the page's request over it would be worse.
@@ -431,8 +461,9 @@ final class ValenceCookies {
   Future<void> _expire() async {
     final now = _now();
     final before = _cookies.length;
-    _cookies
-        .removeWhere((_, c) => c.expires != null && !c.expires!.isAfter(now));
+    _cookies.removeWhere(
+      (_, c) => c.expires != null && !c.expires!.isAfter(now),
+    );
     if (_cookies.length != before) await _persist();
   }
 

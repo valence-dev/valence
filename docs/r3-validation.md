@@ -169,6 +169,18 @@ example declares fine location only through API 30 for legacy Bluetooth scanning
 
 ## Compatibility
 
+**Update 2026-12-25:** the host now uses `permission_handler` 13.1.1. With the 0.5 toolchain floor (`compileSdk` 37, AGP 9.1.1, Gradle 9.3.1) it resolves and builds, and the grant, revoke and fixed-denial paths were re-checked on Android 17 (API 37). The record below is the October result.
+
+Re-check record (2026-12-25, emulator `valence_test`, API 37, example debug APK built with Flutter 3.50.1, permission_handler 13.1.1 / permission_handler_android 14.2.1, fresh install without `-g`). Driven through the example page's Permissions panel over the WebView DevTools socket; dialog buttons tapped with `adb shell input`:
+
+| Step | Page result | OS state |
+|---|---|---|
+| `camera` check, before any request | `camera: denied` | not requested |
+| request, tap "While using the app" | `camera: granted`; a fresh check also `granted` | granted |
+| `adb shell pm revoke … CAMERA`, relaunch, check | `camera: denied` | revoked |
+| request, tap "Don't allow" | `camera: permanentlyDenied` | `granted=false, flags=[USER_SET\|USER_FIXED…]` (`dumpsys package`) |
+| check, then request again | check `camera: denied`; request `camera: permanentlyDenied`, no dialog shown | unchanged |
+
 The tested dependency is `permission_handler` 12.0.3, constrained to compatible 12.x
 releases. The 13.x line resolved an Android plugin requiring SDK 37, and the APK
 build failed resolving `android-37` even after the SDK manager installed the

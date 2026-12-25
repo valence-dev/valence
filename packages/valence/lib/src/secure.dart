@@ -24,14 +24,19 @@ const secureAuthAccountKey = 'valence.auth.account';
 /// reboot finds no token rather than failing — **written and unverified, like every iOS path here.**
 final class ValenceSecure {
   /// Creates the store. Pass [storage] in tests, or let the platform default stand.
-  ValenceSecure({FlutterSecureStorage? storage, this._log = defaultValenceLogger})
-      : _storage = storage ??
-            const FlutterSecureStorage(
-              // first_unlock_this_device, not the default after_first_unlock: the item must not travel to
-              // another device in an iCloud Keychain backup, and a background launch after a reboot still
-              // needs it once the user has unlocked once.
-              iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
-            );
+  ValenceSecure({
+    FlutterSecureStorage? storage,
+    this._log = defaultValenceLogger,
+  }) : _storage =
+           storage ??
+           const FlutterSecureStorage(
+             // first_unlock_this_device, not the default after_first_unlock: the item must not travel to
+             // another device in an iCloud Keychain backup, and a background launch after a reboot still
+             // needs it once the user has unlocked once.
+             iOptions: IOSOptions(
+               accessibility: KeychainAccessibility.first_unlock_this_device,
+             ),
+           );
 
   final FlutterSecureStorage _storage;
   final ValenceLogger _log;
@@ -69,7 +74,9 @@ final class ValenceSecure {
     try {
       return await _storage.read(key: secureAuthAccountKey);
     } on Object catch (e) {
-      _log('secure: could not read the recorded account ($e); refusing to treat it as absent');
+      _log(
+        'secure: could not read the recorded account ($e); refusing to treat it as absent',
+      );
       throw BridgeError(
         BridgeErrorCode.internal,
         'secure storage could not be read, so the host cannot tell whether this is the same account; '
@@ -79,8 +86,10 @@ final class ValenceSecure {
   }
 
   /// Records the account id, or clears it. Host-side only; the page reaches it through `auth.setToken`.
-  Future<void> setAuthAccount(String? account) =>
-      write(secureAuthAccountKey, account == null || account.isEmpty ? null : account);
+  Future<void> setAuthAccount(String? account) => write(
+    secureAuthAccountKey,
+    account == null || account.isEmpty ? null : account,
+  );
 
   /// `auth.hasToken`. The only thing the page may learn about the stored token.
   Future<bool> hasAuthToken() async => (await read(secureAuthTokenKey)) != null;
@@ -116,13 +125,19 @@ final class ValenceSecure {
       }
     } on Object catch (e) {
       _log('secure: could not write "$key": $e');
-      throw BridgeError(BridgeErrorCode.internal, 'secure storage is not available on this device');
+      throw BridgeError(
+        BridgeErrorCode.internal,
+        'secure storage is not available on this device',
+      );
     }
   }
 
   static void _refuseReserved(String key) {
     if (key == 'valence' || key.startsWith('valence.')) {
-      throw BridgeError(BridgeErrorCode.denied, 'the "valence." secure-storage prefix is reserved for the host');
+      throw BridgeError(
+        BridgeErrorCode.denied,
+        'the "valence." secure-storage prefix is reserved for the host',
+      );
     }
   }
 }

@@ -26,7 +26,13 @@ final class ValenceRow {
 /// One outbox entry: a local write waiting for the server to acknowledge it.
 final class ValenceOutboxOp {
   /// Creates an op.
-  const ValenceOutboxOp(this.id, this.bucket, this.key, this.value, this.deleted);
+  const ValenceOutboxOp(
+    this.id,
+    this.bucket,
+    this.key,
+    this.value,
+    this.deleted,
+  );
 
   /// The idempotency key the server echoes back in `acked`.
   final String id;
@@ -62,7 +68,8 @@ const maxCacheValueBytes = 65536;
 // release that starts quoting identifiers turns this into `FROM "(SELECT …)"` and every read fails at
 // once — with no analyzer signal, but loudly in `cache_test.dart`, which walks get/getMany/list/count
 // over the union. If that day comes, move the four `db.query` call sites to `rawQuery`, as `count` does.
-const _visibleRows = '(SELECT bucket, schema, key, value, -2 AS usn, 0 AS deleted FROM cache '
+const _visibleRows =
+    '(SELECT bucket, schema, key, value, -2 AS usn, 0 AS deleted FROM cache '
     'UNION ALL SELECT bucket, schema, key, value, usn, deleted FROM kv '
     'WHERE NOT EXISTS (SELECT 1 FROM cache c WHERE c.bucket = kv.bucket '
     'AND c.schema = kv.schema AND c.key = kv.key))';
@@ -84,8 +91,9 @@ bool isDatabaseLocked(Object e) {
 
 /// `DatabaseException(…)` wraps the message first, so anchoring here cannot reach the SQL or its args.
 final _lockedMessage = RegExp(
-    r'^DatabaseException\((?:database is locked|database table is locked)',
-    caseSensitive: false);
+  r'^DatabaseException\((?:database is locked|database table is locked)',
+  caseSensitive: false,
+);
 
 /// The schema from contracts §5.1. `user_version` is carried by sqflite's own `version` argument.
 const _schemaSql = [
@@ -124,12 +132,18 @@ final class ValenceStore {
   /// A failed open is **not** cached. The schema upgrade takes `BEGIN EXCLUSIVE`, so a background isolate
   /// opening while the UI isolate upgrades gets `SQLITE_BUSY` — and caching that rejection would make every
   /// later call in the isolate fail against a database that is now perfectly fine.
-  static Future<ValenceStore> open(String path,
-      {DatabaseFactory? factory, ValenceLogger log = defaultValenceLogger}) {
+  static Future<ValenceStore> open(
+    String path, {
+    DatabaseFactory? factory,
+    ValenceLogger log = defaultValenceLogger,
+  }) {
     final existing = _open[path];
     if (existing != null) return existing;
-    final opening =
-        databaseOperation('store.open', () => _openAt(path, factory ?? databaseFactory, log), log);
+    final opening = databaseOperation(
+      'store.open',
+      () => _openAt(path, factory ?? databaseFactory, log),
+      log,
+    );
     _open[path] = opening;
     return opening.catchError((Object e, StackTrace st) {
       if (_open[path] == opening) _open.remove(path);
@@ -139,7 +153,10 @@ final class ValenceStore {
   }
 
   static Future<ValenceStore> _openAt(
-      String path, DatabaseFactory factory, ValenceLogger log) async {
+    String path,
+    DatabaseFactory factory,
+    ValenceLogger log,
+  ) async {
     var mode = 'unknown';
     final db = await factory.openDatabase(
       path,
@@ -151,34 +168,62 @@ final class ValenceStore {
           // rawQuery methods only" and the app dies on its first launch, before any UI. sqflite_common_ffi,
           // the factory every `flutter test` uses, accepts `execute` here, so no unit test catches it.
           final journal = await databaseOperation(
-              'store.configure', () => db.rawQuery('PRAGMA journal_mode = WAL'), log);
+            'store.configure',
+            () => db.rawQuery('PRAGMA journal_mode = WAL'),
+            log,
+          );
           await databaseOperation(
-              'store.configure', () => db.rawQuery('PRAGMA busy_timeout = 5000'), log);
+            'store.configure',
+            () => db.rawQuery('PRAGMA busy_timeout = 5000'),
+            log,
+          );
           // rawQuery returns the mode now in effect. A filesystem that cannot do WAL answers `delete`, and
           // the concurrency the rest of the data layer assumes is gone, so report it rather than discard it.
-          mode = '${journal.isEmpty ? 'unknown' : journal.first.values.first}'.toLowerCase();
+          mode = '${journal.isEmpty ? 'unknown' : journal.first.values.first}'
+              .toLowerCase();
         },
         onCreate: (db, _) async {
           for (final sql in _schemaSql) {
-            await databaseOperation('store.configure', () => db.execute(sql), log);
+            await databaseOperation(
+              'store.configure',
+              () => db.execute(sql),
+              log,
+            );
           }
         },
         // Preserve queued payloads and their original insertion order during the v1 upgrade.
         onUpgrade: (db, from, to) async {
           if (from < 2) {
             await databaseOperation(
-                'store.configure', () => db.execute('ALTER TABLE outbox RENAME TO outbox_v1'), log);
-            await databaseOperation('store.configure', () => db.execute(_schemaSql[3]), log);
+              'store.configure',
+              () => db.execute('ALTER TABLE outbox RENAME TO outbox_v1'),
+              log,
+            );
             await databaseOperation(
-                'store.configure',
-                () => db.execute('INSERT INTO outbox (id, bucket, key, value, deleted, created_at) '
-                    'SELECT id, bucket, key, value, deleted, created_at FROM outbox_v1 ORDER BY rowid'),
-                log);
+              'store.configure',
+              () => db.execute(_schemaSql[3]),
+              log,
+            );
             await databaseOperation(
-                'store.configure', () => db.execute('DROP TABLE outbox_v1'), log);
+              'store.configure',
+              () => db.execute(
+                'INSERT INTO outbox (id, bucket, key, value, deleted, created_at) '
+                'SELECT id, bucket, key, value, deleted, created_at FROM outbox_v1 ORDER BY rowid',
+              ),
+              log,
+            );
+            await databaseOperation(
+              'store.configure',
+              () => db.execute('DROP TABLE outbox_v1'),
+              log,
+            );
           }
           if (from < 3) {
-            await databaseOperation('store.configure', () => db.execute(_schemaSql[5]), log);
+            await databaseOperation(
+              'store.configure',
+              () => db.execute(_schemaSql[5]),
+              log,
+            );
           }
         },
       ),
@@ -208,37 +253,46 @@ final class ValenceStore {
   /// Returns a row's value, or null when it is absent or a tombstone.
   Future<Object?> get(String bucket, int schema, String key) async {
     final rows = await databaseOperation(
-        'store.get',
-        () => db.query(
-              _visibleRows,
-              columns: ['value'],
-              where: 'bucket = ? AND schema = ? AND key = ? AND deleted = 0',
-              whereArgs: [bucket, schema, key],
-              limit: 1,
-            ),
-        _log);
+      'store.get',
+      () => db.query(
+        _visibleRows,
+        columns: ['value'],
+        where: 'bucket = ? AND schema = ? AND key = ? AND deleted = 0',
+        whereArgs: [bucket, schema, key],
+        limit: 1,
+      ),
+      _log,
+    );
     if (rows.isEmpty) return null;
     return jsonDecode(rows.first['value']! as String);
   }
 
   /// Reads at most 500 requested keys in one query, omitting missing and deleted rows.
   /// Results follow first-requested-key order; duplicate keys appear once (§7.1).
-  Future<List<ValenceRow>> getMany(String bucket, int schema, List<String> keys) async {
+  Future<List<ValenceRow>> getMany(
+    String bucket,
+    int schema,
+    List<String> keys,
+  ) async {
     if (keys.length > 500) {
-      throw const BridgeError(BridgeErrorCode.params, 'data.getMany accepts at most 500 keys');
+      throw const BridgeError(
+        BridgeErrorCode.params,
+        'data.getMany accepts at most 500 keys',
+      );
     }
     if (keys.isEmpty) return [];
     final unique = keys.toSet();
     final marks = List.filled(unique.length, '?').join(',');
     final rows = await databaseOperation(
-        'store.getMany',
-        () => db.query(
-              _visibleRows,
-              columns: ['key', 'value', 'usn'],
-              where: 'bucket = ? AND schema = ? AND deleted = 0 AND key IN ($marks)',
-              whereArgs: [bucket, schema, ...unique],
-            ),
-        _log);
+      'store.getMany',
+      () => db.query(
+        _visibleRows,
+        columns: ['key', 'value', 'usn'],
+        where: 'bucket = ? AND schema = ? AND deleted = 0 AND key IN ($marks)',
+        whereArgs: [bucket, schema, ...unique],
+      ),
+      _log,
+    );
     final byKey = {for (final r in rows) r['key']! as String: r};
     return [
       for (final key in unique)
@@ -278,19 +332,24 @@ final class ValenceStore {
       args.add(after);
     }
     final rows = await databaseOperation(
-        'store.list',
-        () => db.query(
-              _visibleRows,
-              columns: ['key', 'value', 'usn'],
-              where: where.toString(),
-              whereArgs: args,
-              orderBy: 'key',
-              limit: n,
-            ),
-        _log);
+      'store.list',
+      () => db.query(
+        _visibleRows,
+        columns: ['key', 'value', 'usn'],
+        where: where.toString(),
+        whereArgs: args,
+        orderBy: 'key',
+        limit: n,
+      ),
+      _log,
+    );
     return [
       for (final r in rows)
-        ValenceRow(r['key']! as String, jsonDecode(r['value']! as String), r['usn']! as int),
+        ValenceRow(
+          r['key']! as String,
+          jsonDecode(r['value']! as String),
+          r['usn']! as int,
+        ),
     ];
   }
 
@@ -299,18 +358,30 @@ final class ValenceStore {
   Future<int> count(String bucket, int schema, {String? prefix}) async {
     final (where, args) = _liveRowsWhere(bucket, schema, prefix);
     final rows = await databaseOperation(
-        'store.count', () => db.rawQuery('SELECT COUNT(*) AS n FROM $_visibleRows WHERE $where', args), _log);
+      'store.count',
+      () => db.rawQuery(
+        'SELECT COUNT(*) AS n FROM $_visibleRows WHERE $where',
+        args,
+      ),
+      _log,
+    );
     return rows.first['n']! as int;
   }
 
   /// The `(bucket, schema)` filter [list] and [count] share, with an optional key prefix.
-  (StringBuffer, List<Object?>) _liveRowsWhere(String bucket, int schema, String? prefix) {
+  (StringBuffer, List<Object?>) _liveRowsWhere(
+    String bucket,
+    int schema,
+    String? prefix,
+  ) {
     final where = StringBuffer('bucket = ? AND schema = ? AND deleted = 0');
     final args = <Object?>[bucket, schema];
     if (prefix != null && prefix.isNotEmpty) {
       // ESCAPE, so a key prefix containing % or _ matches literally.
       where.write(r" AND key LIKE ? ESCAPE '\'");
-      args.add('${prefix.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%');
+      args.add(
+        '${prefix.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_')}%',
+      );
     }
     return (where, args);
   }
@@ -318,15 +389,16 @@ final class ValenceStore {
   /// The highest applied `usn` for one `(bucket, schema)` pair, or 0 when the pair is unknown.
   Future<int> maxUsn(String bucket, int schema) async {
     final rows = await databaseOperation(
-        'store.maxUsn',
-        () => db.query(
-              'bucket',
-              columns: ['max_usn'],
-              where: 'name = ? AND schema = ?',
-              whereArgs: [bucket, schema],
-              limit: 1,
-            ),
-        _log);
+      'store.maxUsn',
+      () => db.query(
+        'bucket',
+        columns: ['max_usn'],
+        where: 'name = ? AND schema = ?',
+        whereArgs: [bucket, schema],
+        limit: 1,
+      ),
+      _log,
+    );
     return rows.isEmpty ? 0 : rows.first['max_usn']! as int;
   }
 
@@ -338,12 +410,19 @@ final class ValenceStore {
   /// unsatisfied after a successful pull (§2.3 step 7, §5.4).
   Future<Map<String, Set<int>>> syncedPairs() async {
     final rows = await databaseOperation(
-        'store.syncedPairs',
-        () => db.query('bucket', columns: ['name', 'schema'], where: 'synced_at IS NOT NULL'),
-        _log);
+      'store.syncedPairs',
+      () => db.query(
+        'bucket',
+        columns: ['name', 'schema'],
+        where: 'synced_at IS NOT NULL',
+      ),
+      _log,
+    );
     final out = <String, Set<int>>{};
     for (final r in rows) {
-      out.putIfAbsent(r['name']! as String, () => <int>{}).add(r['schema']! as int);
+      out
+          .putIfAbsent(r['name']! as String, () => <int>{})
+          .add(r['schema']! as int);
     }
     return out;
   }
@@ -351,11 +430,18 @@ final class ValenceStore {
   /// Every `(bucket, schema)` pair the database holds, synced or not.
   Future<Map<String, Set<int>>> allPairs() async {
     final rows = await databaseOperation(
-        'store.allPairs', () => db.rawQuery('SELECT name, schema FROM bucket '
-            'UNION SELECT bucket AS name, schema FROM cache'), _log);
+      'store.allPairs',
+      () => db.rawQuery(
+        'SELECT name, schema FROM bucket '
+        'UNION SELECT bucket AS name, schema FROM cache',
+      ),
+      _log,
+    );
     final out = <String, Set<int>>{};
     for (final r in rows) {
-      out.putIfAbsent(r['name']! as String, () => <int>{}).add(r['schema']! as int);
+      out
+          .putIfAbsent(r['name']! as String, () => <int>{})
+          .add(r['schema']! as int);
     }
     return out;
   }
@@ -372,19 +458,41 @@ final class ValenceStore {
   // `maxRows` or one `cacheMaxBytes`, evicting the oldest write first; `cache` is `WITHOUT ROWID` and
   // keyed by (bucket, schema, key) with no written-at column, so "oldest" needs a database migration,
   // which is why §5.5.1 documents the absence and `doctor` reports it instead of this capping silently.
-  Future<void> cache(String bucket, int schema, String key, Object? value) async {
+  Future<void> cache(
+    String bucket,
+    int schema,
+    String key,
+    Object? value,
+  ) async {
     if (value == null) {
-      await databaseOperation('store.cache', () => db.delete('cache',
-          where: 'bucket = ? AND schema = ? AND key = ?', whereArgs: [bucket, schema, key]), _log);
+      await databaseOperation(
+        'store.cache',
+        () => db.delete(
+          'cache',
+          where: 'bucket = ? AND schema = ? AND key = ?',
+          whereArgs: [bucket, schema, key],
+        ),
+        _log,
+      );
       return;
     }
     final json = jsonEncode(value);
     if (utf8.encode(json).length > maxCacheValueBytes) {
-      throw const BridgeError(BridgeErrorCode.tooLarge, 'cached JSON exceeds 65536 UTF-8 bytes');
+      throw const BridgeError(
+        BridgeErrorCode.tooLarge,
+        'cached JSON exceeds 65536 UTF-8 bytes',
+      );
     }
-    await databaseOperation('store.cache', () => db.insert('cache', {
-      'bucket': bucket, 'schema': schema, 'key': key, 'value': json,
-    }, conflictAlgorithm: ConflictAlgorithm.replace), _log);
+    await databaseOperation(
+      'store.cache',
+      () => db.insert('cache', {
+        'bucket': bucket,
+        'schema': schema,
+        'key': key,
+        'value': json,
+      }, conflictAlgorithm: ConflictAlgorithm.replace),
+      _log,
+    );
   }
 
   /// Drops every overlay because the bundle that wrote them is being given up on (§2.4, §5.5.1).
@@ -398,7 +506,10 @@ final class ValenceStore {
   /// construction, so throwing it away costs a refetch and keeps the promise.
   Future<void> clearCaches() async {
     final rows = await databaseOperation(
-        'store.clearCaches', () => db.delete('cache'), _log);
+      'store.clearCaches',
+      () => db.delete('cache'),
+      _log,
+    );
     if (rows > 0) _log('store: dropped $rows cached REST overlays');
   }
 
@@ -407,9 +518,15 @@ final class ValenceStore {
   Future<void> revokeCachesExcept(Set<String> buckets) async {
     final names = buckets.toList();
     final marks = List.filled(names.length, '?').join(',');
-    await databaseOperation('store.revokeCaches', () => db.delete('cache',
+    await databaseOperation(
+      'store.revokeCaches',
+      () => db.delete(
+        'cache',
         where: names.isEmpty ? null : 'bucket NOT IN ($marks)',
-        whereArgs: names.isEmpty ? null : names), _log);
+        whereArgs: names.isEmpty ? null : names,
+      ),
+      _log,
+    );
   }
 
   /// Writes a row locally and queues it for push, in one transaction.
@@ -419,48 +536,51 @@ final class ValenceStore {
   ///
   /// Writable buckets never change schema, so this always uses schema 1 (§5.4). The caller is responsible
   /// for refusing a bucket that is not writable; the bridge does that with `E_DENIED`.
-  Future<void> put(String bucket, String key, Object? value, {required String opId}) async {
+  Future<void> put(
+    String bucket,
+    String key,
+    Object? value, {
+    required String opId,
+  }) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final json = value == null ? null : jsonEncode(value);
     await databaseOperation(
-        'store.put',
-        () => db.transaction((txn) async {
-              await txn.insert(
-                'kv',
-                {
-                  'bucket': bucket,
-                  'schema': 1,
-                  'key': key,
-                  'value': json ?? 'null',
-                  'usn': -1,
-                  'deleted': value == null ? 1 : 0,
-                },
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-              await txn.insert('outbox', {
-                'id': opId,
-                'bucket': bucket,
-                'key': key,
-                'value': json,
-                'deleted': value == null ? 1 : 0,
-                'created_at': now,
-              });
-            }),
-        _log);
+      'store.put',
+      () => db.transaction((txn) async {
+        await txn.insert('kv', {
+          'bucket': bucket,
+          'schema': 1,
+          'key': key,
+          'value': json ?? 'null',
+          'usn': -1,
+          'deleted': value == null ? 1 : 0,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.insert('outbox', {
+          'id': opId,
+          'bucket': bucket,
+          'key': key,
+          'value': json,
+          'deleted': value == null ? 1 : 0,
+          'created_at': now,
+        });
+      }),
+      _log,
+    );
   }
 
   /// The queued ops for [bucket], oldest first.
   Future<List<ValenceOutboxOp>> outbox(String bucket, {int limit = 200}) async {
     final rows = await databaseOperation(
-        'store.outbox',
-        () => db.query(
-              'outbox',
-              where: 'bucket = ?',
-              whereArgs: [bucket],
-              orderBy: 'ordinal',
-              limit: limit,
-            ),
-        _log);
+      'store.outbox',
+      () => db.query(
+        'outbox',
+        where: 'bucket = ?',
+        whereArgs: [bucket],
+        orderBy: 'ordinal',
+        limit: limit,
+      ),
+      _log,
+    );
     return [
       for (final r in rows)
         ValenceOutboxOp(
@@ -478,14 +598,20 @@ final class ValenceStore {
   /// The page has no other way to ask: a pending delete leaves no row, so counting `usn == -1` undercounts.
   Future<int> pendingWrites() async {
     final rows = await databaseOperation(
-        'store.pendingWrites', () => db.rawQuery('SELECT COUNT(*) AS n FROM outbox'), _log);
+      'store.pendingWrites',
+      () => db.rawQuery('SELECT COUNT(*) AS n FROM outbox'),
+      _log,
+    );
     return rows.first['n']! as int;
   }
 
   /// Which buckets have queued ops. Used to decide what to push.
   Future<Set<String>> outboxBuckets() async {
     final rows = await databaseOperation(
-        'store.outboxBuckets', () => db.rawQuery('SELECT DISTINCT bucket FROM outbox'), _log);
+      'store.outboxBuckets',
+      () => db.rawQuery('SELECT DISTINCT bucket FROM outbox'),
+      _log,
+    );
     return {for (final r in rows) r['bucket']! as String};
   }
 
@@ -507,44 +633,53 @@ final class ValenceStore {
   }) async {
     var applied = 0;
     await databaseOperation(
-        'store.applyPullPage',
-        () => db.transaction((txn) async {
-              final blocked = <String>{
-                for (final r in await txn.query('outbox',
-                    columns: ['key'], where: 'bucket = ?', whereArgs: [bucket]))
-                  r['key']! as String,
-              };
-              for (final r in rows) {
-                final key = r['k'];
-                final usn = r['u'];
-                if (key is! String || usn is! int) continue;
-                if (blocked.contains(key)) continue;
-                final deleted = r['d'] == 1 || r['d'] == true;
-                await txn.delete('cache', where: 'bucket = ? AND schema = ? AND key = ?',
-                    whereArgs: [bucket, schema, key]);
-                await txn.insert(
-                  'kv',
-                  {
-                    'bucket': bucket,
-                    'schema': schema,
-                    'key': key,
-                    'value': jsonEncode(r['v']),
-                    'usn': usn,
-                    'deleted': deleted ? 1 : 0,
-                  },
-                  conflictAlgorithm: ConflictAlgorithm.replace,
-                );
-                applied++;
-              }
-              await _bumpBucket(txn, bucket, schema, maxUsnAfter, synced: complete);
-            }),
-        _log);
+      'store.applyPullPage',
+      () => db.transaction((txn) async {
+        final blocked = <String>{
+          for (final r in await txn.query(
+            'outbox',
+            columns: ['key'],
+            where: 'bucket = ?',
+            whereArgs: [bucket],
+          ))
+            r['key']! as String,
+        };
+        for (final r in rows) {
+          final key = r['k'];
+          final usn = r['u'];
+          if (key is! String || usn is! int) continue;
+          if (blocked.contains(key)) continue;
+          final deleted = r['d'] == 1 || r['d'] == true;
+          await txn.delete(
+            'cache',
+            where: 'bucket = ? AND schema = ? AND key = ?',
+            whereArgs: [bucket, schema, key],
+          );
+          await txn.insert('kv', {
+            'bucket': bucket,
+            'schema': schema,
+            'key': key,
+            'value': jsonEncode(r['v']),
+            'usn': usn,
+            'deleted': deleted ? 1 : 0,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+          applied++;
+        }
+        await _bumpBucket(txn, bucket, schema, maxUsnAfter, synced: complete);
+      }),
+      _log,
+    );
     return applied;
   }
 
   /// Marks an empty/final static pull complete without moving its cursor.
-  Future<void> completePull(String bucket, int schema) => databaseOperation('store.completePull',
-      () => db.transaction((txn) => _bumpBucket(txn, bucket, schema, 0, synced: true)), _log);
+  Future<void> completePull(String bucket, int schema) => databaseOperation(
+    'store.completePull',
+    () => db.transaction(
+      (txn) => _bumpBucket(txn, bucket, schema, 0, synced: true),
+    ),
+    _log,
+  );
 
   /// Clears the acknowledged ops and applies the echoed rows, in one transaction.
   ///
@@ -557,36 +692,37 @@ final class ValenceStore {
     required List<Map<String, Object?>> rows,
   }) async {
     await databaseOperation(
-        'store.applyPushAck',
-        () => db.transaction((txn) async {
-              for (final id in acked) {
-                await txn.delete('outbox', where: 'id = ?', whereArgs: [id]);
-              }
-              final blocked = <String>{
-                for (final r in await txn.query('outbox',
-                    columns: ['key'], where: 'bucket = ?', whereArgs: [bucket]))
-                  r['key']! as String,
-              };
-              for (final r in rows) {
-                final key = r['k'];
-                final usn = r['u'];
-                if (key is! String || usn is! int) continue;
-                if (blocked.contains(key)) continue;
-                await txn.insert(
-                  'kv',
-                  {
-                    'bucket': bucket,
-                    'schema': 1,
-                    'key': key,
-                    'value': jsonEncode(r['v']),
-                    'usn': usn,
-                    'deleted': (r['d'] == 1 || r['d'] == true) ? 1 : 0,
-                  },
-                  conflictAlgorithm: ConflictAlgorithm.replace,
-                );
-              }
-            }),
-        _log);
+      'store.applyPushAck',
+      () => db.transaction((txn) async {
+        for (final id in acked) {
+          await txn.delete('outbox', where: 'id = ?', whereArgs: [id]);
+        }
+        final blocked = <String>{
+          for (final r in await txn.query(
+            'outbox',
+            columns: ['key'],
+            where: 'bucket = ?',
+            whereArgs: [bucket],
+          ))
+            r['key']! as String,
+        };
+        for (final r in rows) {
+          final key = r['k'];
+          final usn = r['u'];
+          if (key is! String || usn is! int) continue;
+          if (blocked.contains(key)) continue;
+          await txn.insert('kv', {
+            'bucket': bucket,
+            'schema': 1,
+            'key': key,
+            'value': jsonEncode(r['v']),
+            'usn': usn,
+            'deleted': (r['d'] == 1 || r['d'] == true) ? 1 : 0,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }),
+      _log,
+    );
   }
 
   Future<void> _bumpBucket(
@@ -634,53 +770,66 @@ final class ValenceStore {
   ///
   /// Returns the rows copied per bucket. A seeded pair deliberately does **not** get `synced_at`, because
   /// §2.3 step 7 is about the server having rows at that schema and a seed proves nothing about that.
-  Future<Map<String, int>> importSeed(String seedPath, Map<String, int> schemas,
-      {Map<String, List<int>> additionalSchemas = const {}}) async {
+  Future<Map<String, int>> importSeed(
+    String seedPath,
+    Map<String, int> schemas, {
+    Map<String, List<int>> additionalSchemas = const {},
+  }) async {
     if (schemas.isEmpty) return const {};
     final counts = <String, int>{};
     // ATTACH outside a transaction: SQLite refuses it inside one.
-    await databaseOperation('store.importSeed',
-        () => db.execute('ATTACH DATABASE ? AS valence_seed', [seedPath]), _log);
+    await databaseOperation(
+      'store.importSeed',
+      () => db.execute('ATTACH DATABASE ? AS valence_seed', [seedPath]),
+      _log,
+    );
     try {
       final pairs = {
-        for (final e in schemas.entries) e.key: {e.value, ...?additionalSchemas[e.key]},
+        for (final e in schemas.entries)
+          e.key: {e.value, ...?additionalSchemas[e.key]},
       };
       for (final e in [
         for (final b in pairs.entries)
-          for (final n in b.value) MapEntry(b.key, n)
+          for (final n in b.value) MapEntry(b.key, n),
       ]) {
         final from = await maxUsn(e.key, e.value);
         await databaseOperation(
-            'store.importSeed',
-            () => db.transaction((txn) async {
-                  await txn.rawDelete('DELETE FROM cache WHERE bucket = ? AND schema = ? '
-                      'AND key IN (SELECT key FROM valence_seed.kv '
-                      'WHERE bucket = ? AND schema = ? AND usn > ?)',
-                      [e.key, e.value, e.key, e.value, from]);
-                  await txn.rawInsert(
-                    'INSERT OR REPLACE INTO kv (bucket, schema, key, value, usn, deleted) '
-                    'SELECT bucket, schema, key, value, usn, deleted FROM valence_seed.kv '
-                    'WHERE bucket = ? AND schema = ? AND usn > ?',
-                    [e.key, e.value, from],
-                  );
-                  // rawInsert returns a last-insert-rowid, which is meaningless on a WITHOUT ROWID table: it reads
-                  // as 1 for a seed of thousands and looks like a failed import. changes() is the row count.
-                  final changed = await txn.rawQuery('SELECT changes() AS n');
-                  counts[e.key] = (counts[e.key] ?? 0) + (changed.first['n']! as int);
-                  final seedMax = await txn.rawQuery(
-                    'SELECT MAX(usn) AS m FROM valence_seed.kv WHERE bucket = ? AND schema = ?',
-                    [e.key, e.value],
-                  );
-                  final m = seedMax.first['m'];
-                  if (m is int && m > from) {
-                    await _bumpBucket(txn, e.key, e.value, m, synced: false);
-                  }
-                }),
-            _log);
+          'store.importSeed',
+          () => db.transaction((txn) async {
+            await txn.rawDelete(
+              'DELETE FROM cache WHERE bucket = ? AND schema = ? '
+              'AND key IN (SELECT key FROM valence_seed.kv '
+              'WHERE bucket = ? AND schema = ? AND usn > ?)',
+              [e.key, e.value, e.key, e.value, from],
+            );
+            await txn.rawInsert(
+              'INSERT OR REPLACE INTO kv (bucket, schema, key, value, usn, deleted) '
+              'SELECT bucket, schema, key, value, usn, deleted FROM valence_seed.kv '
+              'WHERE bucket = ? AND schema = ? AND usn > ?',
+              [e.key, e.value, from],
+            );
+            // rawInsert returns a last-insert-rowid, which is meaningless on a WITHOUT ROWID table: it reads
+            // as 1 for a seed of thousands and looks like a failed import. changes() is the row count.
+            final changed = await txn.rawQuery('SELECT changes() AS n');
+            counts[e.key] = (counts[e.key] ?? 0) + (changed.first['n']! as int);
+            final seedMax = await txn.rawQuery(
+              'SELECT MAX(usn) AS m FROM valence_seed.kv WHERE bucket = ? AND schema = ?',
+              [e.key, e.value],
+            );
+            final m = seedMax.first['m'];
+            if (m is int && m > from) {
+              await _bumpBucket(txn, e.key, e.value, m, synced: false);
+            }
+          }),
+          _log,
+        );
       }
     } finally {
       await databaseOperation(
-          'store.importSeed', () => db.execute('DETACH DATABASE valence_seed'), _log);
+        'store.importSeed',
+        () => db.execute('DETACH DATABASE valence_seed'),
+        _log,
+      );
     }
     return counts;
   }
@@ -695,7 +844,11 @@ final class ValenceStore {
   /// `requires.data`, so a garbage collector phrased as "delete every pair no manifest requires" would
   /// destroy all of the user's own data on the first commit after an OTA. The guard lives here as well as
   /// in the caller, because one of the two will be the one that is wrong.
-  Future<void> dropPair(String bucket, int schema, {required Set<String> writableBuckets}) async {
+  Future<void> dropPair(
+    String bucket,
+    int schema, {
+    required Set<String> writableBuckets,
+  }) async {
     if (writableBuckets.contains(bucket)) {
       throw BridgeError(
         BridgeErrorCode.denied,
@@ -704,15 +857,26 @@ final class ValenceStore {
       );
     }
     await databaseOperation(
-        'store.dropPair',
-        () => db.transaction((txn) async {
-              await txn.delete('cache', where: 'bucket = ? AND schema = ?', whereArgs: [bucket, schema]);
-              await txn
-                  .delete('kv', where: 'bucket = ? AND schema = ?', whereArgs: [bucket, schema]);
-              await txn
-                  .delete('bucket', where: 'name = ? AND schema = ?', whereArgs: [bucket, schema]);
-            }),
-        _log);
+      'store.dropPair',
+      () => db.transaction((txn) async {
+        await txn.delete(
+          'cache',
+          where: 'bucket = ? AND schema = ?',
+          whereArgs: [bucket, schema],
+        );
+        await txn.delete(
+          'kv',
+          where: 'bucket = ? AND schema = ?',
+          whereArgs: [bucket, schema],
+        );
+        await txn.delete(
+          'bucket',
+          where: 'name = ? AND schema = ?',
+          whereArgs: [bucket, schema],
+        );
+      }),
+      _log,
+    );
   }
 
   /// Deletes every row, cursor and queued write of the given writable [buckets] (contracts §4.4).
@@ -730,47 +894,65 @@ final class ValenceStore {
   /// `E_PENDING` unless [discardPending] is set. Asking first and deleting afterwards leaves a window in
   /// which a `data.put` lands between the two — and that write would then be deleted unsent by a call
   /// whose whole contract is that it refuses to do exactly that.
-  Future<(int, int)> clearWritable(Set<String> buckets, {required bool discardPending}) async {
+  Future<(int, int)> clearWritable(
+    Set<String> buckets, {
+    required bool discardPending,
+  }) async {
     var rows = 0;
     var ops = 0;
     final marks = List.filled(buckets.length, '?').join(', ');
     final names = buckets.toList();
     await databaseOperation(
-        'store.clearWritable',
-        () => db.transaction((txn) async {
-              if (!discardPending) {
-                final queued =
-                    (await txn.rawQuery('SELECT COUNT(*) AS n FROM outbox')).first['n']! as int;
-                if (queued > 0) {
-                  throw BridgeError(
-                    BridgeErrorCode.pending,
-                    '$queued local write${queued == 1 ? ' has' : 's have'} not reached the server, and ${queued == 1 ? 'it belongs' : 'they belong'} '
-                    'to the account being signed out. Sync them first, or pass {"discardPending": true} to '
-                    'delete them unsent (contracts §4.4).',
-                  );
-                }
-              }
-              // Only the bucket-named deletes are conditional: `bucket IN ()` is not SQL. The outbox check
-              // above, the outbox delete and the freshness reset below are not about any particular bucket,
-              // and skipping the lot when the set is empty is how a host that dropped its last writable
-              // bucket could switch account over queued writes without ever seeing E_PENDING — and push them
-              // under the new account's token the day the bucket came back.
-              if (buckets.isNotEmpty) {
-                rows = await txn.delete('kv', where: 'bucket IN ($marks)', whereArgs: names);
-                await txn.delete('bucket', where: 'name IN ($marks)', whereArgs: names);
-              }
-              ops = await txn.delete('outbox');
-              // A REST response can contain account data even in a public read-only bucket.
-              await txn.delete('cache');
-              // The freshness observations describe the account that just left. Left behind, sync.status()
-              // answers 'synced a minute ago' over the new account's empty buckets, before it has ever synced.
-              await txn.delete('prefs', where: 'key IN (?, ?, ?)', whereArgs: [
-                'valence.sync.lastSyncedAt',
-                'valence.sync.offline',
-                'valence.sync.reason'
-              ]);
-            }),
-        _log);
+      'store.clearWritable',
+      () => db.transaction((txn) async {
+        if (!discardPending) {
+          final queued =
+              (await txn.rawQuery('SELECT COUNT(*) AS n FROM outbox'))
+                      .first['n']!
+                  as int;
+          if (queued > 0) {
+            throw BridgeError(
+              BridgeErrorCode.pending,
+              '$queued local write${queued == 1 ? ' has' : 's have'} not reached the server, and ${queued == 1 ? 'it belongs' : 'they belong'} '
+              'to the account being signed out. Sync them first, or pass {"discardPending": true} to '
+              'delete them unsent (contracts §4.4).',
+            );
+          }
+        }
+        // Only the bucket-named deletes are conditional: `bucket IN ()` is not SQL. The outbox check
+        // above, the outbox delete and the freshness reset below are not about any particular bucket,
+        // and skipping the lot when the set is empty is how a host that dropped its last writable
+        // bucket could switch account over queued writes without ever seeing E_PENDING — and push them
+        // under the new account's token the day the bucket came back.
+        if (buckets.isNotEmpty) {
+          rows = await txn.delete(
+            'kv',
+            where: 'bucket IN ($marks)',
+            whereArgs: names,
+          );
+          await txn.delete(
+            'bucket',
+            where: 'name IN ($marks)',
+            whereArgs: names,
+          );
+        }
+        ops = await txn.delete('outbox');
+        // A REST response can contain account data even in a public read-only bucket.
+        await txn.delete('cache');
+        // The freshness observations describe the account that just left. Left behind, sync.status()
+        // answers 'synced a minute ago' over the new account's empty buckets, before it has ever synced.
+        await txn.delete(
+          'prefs',
+          where: 'key IN (?, ?, ?)',
+          whereArgs: [
+            'valence.sync.lastSyncedAt',
+            'valence.sync.offline',
+            'valence.sync.reason',
+          ],
+        );
+      }),
+      _log,
+    );
     return (rows, ops);
   }
 
@@ -808,29 +990,44 @@ final class ValenceStore {
   static void _refuseReservedPrefKey(String key) {
     if (key == 'valence' || key.startsWith('valence.')) {
       throw BridgeError(
-          BridgeErrorCode.denied, 'the "valence." pref prefix is reserved for the host');
+        BridgeErrorCode.denied,
+        'the "valence." pref prefix is reserved for the host',
+      );
     }
   }
 
   Future<String?> _prefGet(String key) async {
     final rows = await databaseOperation(
-        'store.prefGet',
-        () => db.query('prefs', columns: ['value'], where: 'key = ?', whereArgs: [key], limit: 1),
-        _log);
+      'store.prefGet',
+      () => db.query(
+        'prefs',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: [key],
+        limit: 1,
+      ),
+      _log,
+    );
     return rows.isEmpty ? null : rows.first['value']! as String;
   }
 
   Future<void> _prefSet(String key, String? value) async {
     if (value == null) {
       await databaseOperation(
-          'store.prefSet', () => db.delete('prefs', where: 'key = ?', whereArgs: [key]), _log);
+        'store.prefSet',
+        () => db.delete('prefs', where: 'key = ?', whereArgs: [key]),
+        _log,
+      );
       return;
     }
     await databaseOperation(
-        'store.prefSet',
-        () => db.insert('prefs', {'key': key, 'value': value},
-            conflictAlgorithm: ConflictAlgorithm.replace),
-        _log);
+      'store.prefSet',
+      () => db.insert('prefs', {
+        'key': key,
+        'value': value,
+      }, conflictAlgorithm: ConflictAlgorithm.replace),
+      _log,
+    );
   }
 }
 
@@ -841,14 +1038,17 @@ final class ValenceStore {
 /// Library-public rather than private to this file because sync owns three writes of its own — the lease
 /// transaction and the observation write among them, the two most likely to contend with the UI isolate —
 /// and calling `logDatabaseWait` directly got them the wait line without the lock label.
-Future<T> databaseOperation<T>(String operation, Future<T> Function() action, ValenceLogger log) =>
-    logDatabaseWait(operation, () async {
-      try {
-        return await action();
-      } catch (error) {
-        if (isDatabaseLocked(error)) {
-          diagnosticLog(log, 'store: database locked operation=$operation');
-        }
-        rethrow;
-      }
-    }, log);
+Future<T> databaseOperation<T>(
+  String operation,
+  Future<T> Function() action,
+  ValenceLogger log,
+) => logDatabaseWait(operation, () async {
+  try {
+    return await action();
+  } catch (error) {
+    if (isDatabaseLocked(error)) {
+      diagnosticLog(log, 'store: database locked operation=$operation');
+    }
+    rethrow;
+  }
+}, log);

@@ -109,8 +109,8 @@ no background/always location is requested. Rebuild after changing keys or macro
 For flavors, configure the plugin's per-flavor plist selection so development
 permissions do not leak into the production binary.
 
-Setup sources, checked 2026-10-22:
-[permission_handler 12.0.3](https://pub.dev/packages/permission_handler/versions/12.0.3),
+Setup sources, checked 2026-12-25:
+[permission_handler 13.1.1](https://pub.dev/packages/permission_handler/versions/13.1.1),
 [status definitions](https://pub.dev/documentation/permission_handler/latest/permission_handler/PermissionStatus.html),
 [device_info_plus 13.3.0](https://pub.dev/packages/device_info_plus).
 The latter reads Android's SDK number to select legacy photos and Bluetooth groups;
@@ -164,4 +164,4 @@ delta. iOS is experimental and untested.
 
 Android contacts use the platform contacts permission group. Declare only `READ_CONTACTS` for read access; if another native feature declares `WRITE_CONTACTS`, the OS group request may include it and `GET_ACCOUNTS` too if declared. The allowlist gates permission kinds, not individual Android manifest permissions.
 
-Compatibility note (2026-10-22): the host stays on permission_handler 12.x. Its 13.x line brings an SDK-37 Android plugin whose target could not be resolved by the tested Flutter/AGP toolchain. Android check results normalize inferred permanent denial to denied; request preserves the OS answer. Resolved Apple 9.6.x supplies the SPM setup described above.
+Compatibility note (2026-12-25): the host uses permission_handler 13.x (13.1.1, Android plugin 14.2.1). 13.x needs `compileSdk` 37, which has been the package floor since 0.5. On Android a status check under 13.x does not report a permanent denial, and Valence still maps one to denied if a plugin reports it; only a request returns `permanentlyDenied`, preserving the OS answer. Checked on Android 17 (API 37): grant, outside revoke, and a denial the OS fixed (see `docs/r3-validation.md`). Resolved Apple 9.7.x supplies the SPM setup described above.

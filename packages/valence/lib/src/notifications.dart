@@ -32,8 +32,8 @@ final class ValenceNotifications {
     ValenceNotificationPlatform? platform,
     DateTime Function()? now,
     this._log = defaultValenceLogger,
-  })  : _platform = platform ?? ValenceNotificationPlatform(),
-        _now = now ?? DateTime.now;
+  }) : _platform = platform ?? ValenceNotificationPlatform(),
+       _now = now ?? DateTime.now;
 
   /// Private attachment directory.
   final Directory directory;
@@ -93,12 +93,14 @@ final class ValenceNotifications {
       // it unless res/raw/keep.xml names it, and the first thing to fail would be the
       // store build on a device, by not starting at all.
       _unavailable = e.code;
-      _log('notifications: the native service did not start '
-          '(${e.code}${e.message == null ? '' : ': ${e.message}'}); every notify.* call '
-          'will report "blocked" and the rest of the host runs normally. If this is a '
-          'release build, check that android/app/src/main/res/raw/keep.xml names '
-          '@drawable/$icon: resource shrinking deletes a drawable that only '
-          'valence.config.json refers to.');
+      _log(
+        'notifications: the native service did not start '
+        '(${e.code}${e.message == null ? '' : ': ${e.message}'}); every notify.* call '
+        'will report "blocked" and the rest of the host runs normally. If this is a '
+        'release build, check that android/app/src/main/res/raw/keep.xml names '
+        '@drawable/$icon: resource shrinking deletes a drawable that only '
+        'valence.config.json refers to.',
+      );
     } finally {
       // A response that arrived while the launch details were still being read is judged against them.
       _starting = false;
@@ -116,8 +118,10 @@ final class ValenceNotifications {
     final value = _response(response);
     if (value != null && _launchKey != null && _key(value) == _launchKey) {
       _launchKey = null;
-      _log('notifications: the launch tap also arrived as a live response; notify.initial delivers it, '
-          'so the live copy was dropped');
+      _log(
+        'notifications: the launch tap also arrived as a live response; notify.initial delivers it, '
+        'so the live copy was dropped',
+      );
       return;
     }
     if (value != null) {
@@ -127,15 +131,19 @@ final class ValenceNotifications {
           final script = adapter(Map.unmodifiable(value));
           if (script == null) return;
           if (!isEventScript(script)) {
-            _log('notifications: event adapter did not return a generated event '
-                'script; response dropped. Build it with BridgeEvents, which '
-                'escapes the payload.');
+            _log(
+              'notifications: event adapter did not return a generated event '
+              'script; response dropped. Build it with BridgeEvents, which '
+              'escapes the payload.',
+            );
             return;
           }
           emit(script);
         } catch (e) {
           // The type, never the exception's message: that can quote the payload.
-          _log('notifications: event adapter threw ${e.runtimeType}; response dropped');
+          _log(
+            'notifications: event adapter threw ${e.runtimeType}; response dropped',
+          );
         }
         return;
       }
@@ -145,15 +153,17 @@ final class ValenceNotifications {
         // The quietest possible failure otherwise: `has()` is answered from the app's schema and stays
         // true, so the page subscribes and no tap ever arrives. Said once, not once per tap.
         if (_warnedOwnEvent.add(name)) {
-          _log('notifications: "$name" is not an automatic event for this app, '
-              'so the tap was not delivered. Pass notificationEventAdapter to '
-              'Valence.open to convert it into your own event.');
+          _log(
+            'notifications: "$name" is not an automatic event for this app, '
+            'so the tap was not delivered. Pass notificationEventAdapter to '
+            'Valence.open to convert it into your own event.',
+          );
         }
         return;
       }
-      emit(eventScript(name, {
-        for (final field in fields) field: value[field],
-      }));
+      emit(
+        eventScript(name, {for (final field in fields) field: value[field]}),
+      );
     }
   }
 
@@ -182,7 +192,7 @@ final class ValenceNotifications {
       return {
         'id': response.id,
         'payload': payload,
-        'action': action == null || action.isEmpty ? null : action
+        'action': action == null || action.isEmpty ? null : action,
       };
     } on FormatException {
       return null;
@@ -241,79 +251,80 @@ final class ValenceNotifications {
     String? image,
     List<String> actionIds = const [],
     String? group,
-  }) =>
-      _serial(() async {
-        _id(id);
-        _text(title, 'title', 256);
-        _text(body ?? '', 'body', 4096);
-        _text(payload ?? '', 'payload', 4096);
-        final delta = at - _now().millisecondsSinceEpoch;
-        if (delta <= 0 || delta > const Duration(days: 366).inMilliseconds) {
-          _bad('at must be within the next 366 days');
-        }
-        final channelId = channel ?? 'valence_reminders';
-        _identifier(channelId, 'channel');
-        if (group != null) _identifier(group, 'group');
-        if (actionIds.length > 3 ||
-            actionIds.toSet().length != actionIds.length ||
-            actionIds.any((a) => !actions.containsKey(a))) {
-          _bad('unknown or duplicate action');
-        }
-        final bytes = image == null ? null : _image(image);
-        if (bytes != null) await _validateImage(bytes);
-        await initialize();
-        if (!await permission()) return {'id': id, 'timing': 'blocked'};
-        final pending = await _platform.pending();
-        if (pending.length >= 64 && !pending.any((r) => r.id == id)) {
-          throw const BridgeError(
-              BridgeErrorCode.tooLarge, 'at most 64 pending notifications');
-        }
-        // An auto-created channel has a stable policy. Explicit channels.set should run before scheduling.
-        await _platform.channel(
-            id: channelId,
-            ifAbsent: true,
-            name: channelId == 'valence_reminders' ? 'Reminders' : channelId);
-        var mode = exact && await _platform.canExact()
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle;
-        final details = await _platform.details(
-          directory: directory,
-          id: id,
-          channel: channelId,
-          image: bytes,
-          actionIds: actionIds,
-          group: group,
-        );
-        Future<void> send() => _platform.schedule(
-              id: id,
-              title: title,
-              body: body,
-              at: at,
-              details: details,
-              mode: mode,
-              payload:
-                  jsonEncode({'valence': 'local-v1', 'payload': payload ?? ''}),
-            );
-        try {
-          await send();
-        } on PlatformException catch (e) {
-          // Android may revoke access between canScheduleExactNotifications and the actual call.
-          if (mode != AndroidScheduleMode.exactAllowWhileIdle ||
-              e.code != 'exact_alarms_not_permitted') {
-            rethrow;
-          }
-          mode = AndroidScheduleMode.inexactAllowWhileIdle;
-          await send();
-        }
-        return {
-          'id': id,
-          'timing': _platform.isIOS
-              ? 'system'
-              : mode == AndroidScheduleMode.exactAllowWhileIdle
-                  ? 'exact'
-                  : 'inexact'
-        };
-      });
+  }) => _serial(() async {
+    _id(id);
+    _text(title, 'title', 256);
+    _text(body ?? '', 'body', 4096);
+    _text(payload ?? '', 'payload', 4096);
+    final delta = at - _now().millisecondsSinceEpoch;
+    if (delta <= 0 || delta > const Duration(days: 366).inMilliseconds) {
+      _bad('at must be within the next 366 days');
+    }
+    final channelId = channel ?? 'valence_reminders';
+    _identifier(channelId, 'channel');
+    if (group != null) _identifier(group, 'group');
+    if (actionIds.length > 3 ||
+        actionIds.toSet().length != actionIds.length ||
+        actionIds.any((a) => !actions.containsKey(a))) {
+      _bad('unknown or duplicate action');
+    }
+    final bytes = image == null ? null : _image(image);
+    if (bytes != null) await _validateImage(bytes);
+    await initialize();
+    if (!await permission()) return {'id': id, 'timing': 'blocked'};
+    final pending = await _platform.pending();
+    if (pending.length >= 64 && !pending.any((r) => r.id == id)) {
+      throw const BridgeError(
+        BridgeErrorCode.tooLarge,
+        'at most 64 pending notifications',
+      );
+    }
+    // An auto-created channel has a stable policy. Explicit channels.set should run before scheduling.
+    await _platform.channel(
+      id: channelId,
+      ifAbsent: true,
+      name: channelId == 'valence_reminders' ? 'Reminders' : channelId,
+    );
+    var mode = exact && await _platform.canExact()
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
+    final details = await _platform.details(
+      directory: directory,
+      id: id,
+      channel: channelId,
+      image: bytes,
+      actionIds: actionIds,
+      group: group,
+    );
+    Future<void> send() => _platform.schedule(
+      id: id,
+      title: title,
+      body: body,
+      at: at,
+      details: details,
+      mode: mode,
+      payload: jsonEncode({'valence': 'local-v1', 'payload': payload ?? ''}),
+    );
+    try {
+      await send();
+    } on PlatformException catch (e) {
+      // Android may revoke access between canScheduleExactNotifications and the actual call.
+      if (mode != AndroidScheduleMode.exactAllowWhileIdle ||
+          e.code != 'exact_alarms_not_permitted') {
+        rethrow;
+      }
+      mode = AndroidScheduleMode.inexactAllowWhileIdle;
+      await send();
+    }
+    return {
+      'id': id,
+      'timing': _platform.isIOS
+          ? 'system'
+          : mode == AndroidScheduleMode.exactAllowWhileIdle
+          ? 'exact'
+          : 'inexact',
+    };
+  });
 
   /// Returns native pending requests; no cached shadow queue.
   Future<List<Map<String, Object?>>> pending() async {
@@ -325,12 +336,15 @@ final class ValenceNotifications {
           'id': r.id,
           'title': r.title,
           'body': r.body,
-          'payload': _response(NotificationResponse(
+          'payload': _response(
+            NotificationResponse(
               id: r.id,
               payload: r.payload,
               notificationResponseType:
-                  NotificationResponseType.selectedNotification))?['payload'],
-        }
+                  NotificationResponseType.selectedNotification,
+            ),
+          )?['payload'],
+        },
     ];
   }
 
@@ -348,45 +362,45 @@ final class ValenceNotifications {
 
   /// Cancels only this ID. Never cancel-all during a rolling-window refill.
   Future<void> cancel(int id) => _serial(() async {
-        _id(id);
-        await initialize();
-        if (_unavailable != null) return;
-        await _platform.cancel(id);
-        for (final ext in ['png', 'jpg']) {
-          final file = File('${directory.path}/$id.$ext');
-          if (await file.exists()) await file.delete();
-        }
-      });
+    _id(id);
+    await initialize();
+    if (_unavailable != null) return;
+    await _platform.cancel(id);
+    for (final ext in ['png', 'jpg']) {
+      final file = File('${directory.path}/$id.$ext');
+      if (await file.exists()) await file.delete();
+    }
+  });
 
   /// Creates Android channels and optional channel groups. Existing policies remain OS-controlled.
-  Future<void> channel(
-          {required String id,
-          required String name,
-          String importance = 'default',
-          String? sound,
-          String? group,
-          String? groupName}) =>
-      _serial(() async {
-        _identifier(id, 'id');
-        _text(name, 'name', 128);
-        if (name.isEmpty) _bad('channel name must not be empty');
-        if (!const {'min', 'low', 'default', 'high', 'max'}
-            .contains(importance)) {
-          _bad('unknown importance');
-        }
-        if (sound != null && sound.isNotEmpty) _identifier(sound, 'sound');
-        if (group != null) _identifier(group, 'group');
-        _text(groupName ?? '', 'groupName', 128);
-        await initialize();
-        if (_unavailable != null) return;
-        await _platform.channel(
-            id: id,
-            name: name,
-            importance: importance,
-            sound: sound,
-            group: group,
-            groupName: groupName);
-      });
+  Future<void> channel({
+    required String id,
+    required String name,
+    String importance = 'default',
+    String? sound,
+    String? group,
+    String? groupName,
+  }) => _serial(() async {
+    _identifier(id, 'id');
+    _text(name, 'name', 128);
+    if (name.isEmpty) _bad('channel name must not be empty');
+    if (!const {'min', 'low', 'default', 'high', 'max'}.contains(importance)) {
+      _bad('unknown importance');
+    }
+    if (sound != null && sound.isNotEmpty) _identifier(sound, 'sound');
+    if (group != null) _identifier(group, 'group');
+    _text(groupName ?? '', 'groupName', 128);
+    await initialize();
+    if (_unavailable != null) return;
+    await _platform.channel(
+      id: id,
+      name: name,
+      importance: importance,
+      sound: sound,
+      group: group,
+      groupName: groupName,
+    );
+  });
 
   /// Best-effort badge update; true means the supported platform accepted the request.
   Future<bool> badge(int n) async {
@@ -409,7 +423,9 @@ final class ValenceNotifications {
   static void _text(String value, String field, int max) {
     if (utf8.encode(value).length > max) {
       throw BridgeError(
-          BridgeErrorCode.tooLarge, '$field exceeds $max UTF-8 bytes');
+        BridgeErrorCode.tooLarge,
+        '$field exceeds $max UTF-8 bytes',
+      );
     }
   }
 
@@ -462,8 +478,12 @@ final class ValenceNotifications {
     // Header bounds are checked first. A bounded decode then catches corrupt pixels/CRC rather than
     // returning "scheduled" while the native notification silently drops its picture.
     try {
-      final codec = await ui.instantiateImageCodec(bytes,
-          targetWidth: 1024, targetHeight: 1024, allowUpscaling: false);
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 1024,
+        targetHeight: 1024,
+        allowUpscaling: false,
+      );
       try {
         final frame = await codec.getNextFrame();
         frame.image.dispose();
@@ -485,42 +505,52 @@ class ValenceNotificationPlatform {
 
   /// Whether native delivery timing is controlled by iOS.
   bool get isIOS => Platform.isIOS;
-  AndroidFlutterLocalNotificationsPlugin? get _android =>
-      _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-  IOSFlutterLocalNotificationsPlugin? get _ios =>
-      _plugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+  IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
+      .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
+      >();
 
   /// Registers compiled categories and the foreground callback; does not prompt.
   Future<NotificationResponse?> initialize(
-      String icon, void Function(NotificationResponse) respond) async {
+    String icon,
+    void Function(NotificationResponse) respond,
+  ) async {
     if (!Platform.isAndroid && !Platform.isIOS) {
       throw const BridgeError(
-          BridgeErrorCode.unsupported, 'notifications need Android or iOS');
+        BridgeErrorCode.unsupported,
+        'notifications need Android or iOS',
+      );
     }
     await _plugin.initialize(
-        settings: InitializationSettings(
-          android: AndroidInitializationSettings(icon),
-          iOS: DarwinInitializationSettings(
-              requestAlertPermission: false,
-              requestBadgePermission: false,
-              requestSoundPermission: false,
-              notificationCategories: [
-                for (var mask = 1; mask < 8; mask++)
-                  DarwinNotificationCategory('valence_$mask', actions: [
-                    for (var i = 0; i < 3; i++)
-                      if ((mask & (1 << i)) != 0)
-                        DarwinNotificationAction.plain(
-                            ValenceNotifications.actions.keys.elementAt(i),
-                            ValenceNotifications.actions.values.elementAt(i),
-                            options: {
-                              DarwinNotificationActionOption.foreground
-                            }),
-                  ]),
-              ]),
+      settings: InitializationSettings(
+        android: AndroidInitializationSettings(icon),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+          notificationCategories: [
+            for (var mask = 1; mask < 8; mask++)
+              DarwinNotificationCategory(
+                'valence_$mask',
+                actions: [
+                  for (var i = 0; i < 3; i++)
+                    if ((mask & (1 << i)) != 0)
+                      DarwinNotificationAction.plain(
+                        ValenceNotifications.actions.keys.elementAt(i),
+                        ValenceNotifications.actions.values.elementAt(i),
+                        options: {DarwinNotificationActionOption.foreground},
+                      ),
+                ],
+              ),
+          ],
         ),
-        onDidReceiveNotificationResponse: respond);
+      ),
+      onDidReceiveNotificationResponse: respond,
+    );
     final launch = await _plugin.getNotificationAppLaunchDetails();
     return launch?.didNotificationLaunchApp == true
         ? launch?.notificationResponse
@@ -538,7 +568,10 @@ class ValenceNotificationPlatform {
     if (_ios case final ios?) {
       if (request) {
         return await ios.requestPermissions(
-                alert: true, badge: true, sound: true) ??
+              alert: true,
+              badge: true,
+              sound: true,
+            ) ??
             false;
       }
       return (await ios.checkPermissions())?.isEnabled ?? false;
@@ -558,14 +591,15 @@ class ValenceNotificationPlatform {
   Future<void> cancel(int id) => _plugin.cancel(id: id);
 
   /// Creates channel and group before use. Android ignores attempts to alter immutable policies.
-  Future<void> channel(
-      {required String id,
-      required String name,
-      String importance = 'default',
-      String? sound,
-      String? group,
-      String? groupName,
-      bool ifAbsent = false}) async {
+  Future<void> channel({
+    required String id,
+    required String name,
+    String importance = 'default',
+    String? sound,
+    String? group,
+    String? groupName,
+    bool ifAbsent = false,
+  }) async {
     final android = _android;
     if (android == null) return;
     // Scheduling must not rename a configured channel or remove its group.
@@ -577,31 +611,38 @@ class ValenceNotificationPlatform {
     }
     if (group != null) {
       await android.createNotificationChannelGroup(
-          AndroidNotificationChannelGroup(group, groupName ?? group));
+        AndroidNotificationChannelGroup(group, groupName ?? group),
+      );
     }
-    await android.createNotificationChannel(AndroidNotificationChannel(id, name,
+    await android.createNotificationChannel(
+      AndroidNotificationChannel(
+        id,
+        name,
         importance: {
           'min': Importance.min,
           'low': Importance.low,
           'default': Importance.defaultImportance,
           'high': Importance.high,
-          'max': Importance.max
+          'max': Importance.max,
         }[importance]!,
         playSound: sound != '',
         sound: sound == null || sound.isEmpty
             ? null
             : RawResourceAndroidNotificationSound(sound),
-        groupId: group));
+        groupId: group,
+      ),
+    );
   }
 
   /// Converts already-validated bytes into platform details. No page file paths reach this method.
-  Future<NotificationDetails> details(
-      {required Directory directory,
-      required int id,
-      required String channel,
-      Uint8List? image,
-      required List<String> actionIds,
-      String? group}) async {
+  Future<NotificationDetails> details({
+    required Directory directory,
+    required int id,
+    required String channel,
+    Uint8List? image,
+    required List<String> actionIds,
+    String? group,
+  }) async {
     String? attachment;
     if (isIOS && image != null) {
       await directory.create(recursive: true);
@@ -618,8 +659,9 @@ class ValenceNotificationPlatform {
           await entry.delete();
         }
       }
-      final file =
-          File('${directory.path}/$id.${image[0] == 0x89 ? 'png' : 'jpg'}');
+      final file = File(
+        '${directory.path}/$id.${image[0] == 0x89 ? 'png' : 'jpg'}',
+      );
       await file.writeAsBytes(image, flush: true);
       attachment = file.path;
     }
@@ -628,42 +670,50 @@ class ValenceNotificationPlatform {
       mask |= 1 << ValenceNotifications.actions.keys.toList().indexOf(id);
     }
     return NotificationDetails(
-      android: AndroidNotificationDetails(channel, channel,
-          groupKey: group,
-          styleInformation: image == null
-              ? null
-              : BigPictureStyleInformation(ByteArrayAndroidBitmap(image)),
-          actions: [
-            for (final id in actionIds)
-              AndroidNotificationAction(id, ValenceNotifications.actions[id]!,
-                  showsUserInterface: true)
-          ]),
+      android: AndroidNotificationDetails(
+        channel,
+        channel,
+        groupKey: group,
+        styleInformation: image == null
+            ? null
+            : BigPictureStyleInformation(ByteArrayAndroidBitmap(image)),
+        actions: [
+          for (final id in actionIds)
+            AndroidNotificationAction(
+              id,
+              ValenceNotifications.actions[id]!,
+              showsUserInterface: true,
+            ),
+        ],
+      ),
       iOS: DarwinNotificationDetails(
-          categoryIdentifier: mask == 0 ? null : 'valence_$mask',
-          threadIdentifier: group,
-          attachments: attachment == null
-              ? null
-              : [DarwinNotificationAttachment(attachment)]),
+        categoryIdentifier: mask == 0 ? null : 'valence_$mask',
+        threadIdentifier: group,
+        attachments: attachment == null
+            ? null
+            : [DarwinNotificationAttachment(attachment)],
+      ),
     );
   }
 
   /// Schedules an absolute UTC instant: no tz.local default or trimmed timezone database involved.
-  Future<void> schedule(
-          {required int id,
-          required String title,
-          String? body,
-          required int at,
-          required NotificationDetails details,
-          required AndroidScheduleMode mode,
-          required String payload}) =>
-      _plugin.zonedSchedule(
-          id: id,
-          title: title,
-          body: body,
-          scheduledDate: tz.TZDateTime.fromMillisecondsSinceEpoch(tz.UTC, at),
-          notificationDetails: details,
-          androidScheduleMode: mode,
-          payload: payload);
+  Future<void> schedule({
+    required int id,
+    required String title,
+    String? body,
+    required int at,
+    required NotificationDetails details,
+    required AndroidScheduleMode mode,
+    required String payload,
+  }) => _plugin.zonedSchedule(
+    id: id,
+    title: title,
+    body: body,
+    scheduledDate: tz.TZDateTime.fromMillisecondsSinceEpoch(tz.UTC, at),
+    notificationDetails: details,
+    androidScheduleMode: mode,
+    payload: payload,
+  );
 
   /// Returns acceptance, not proof of a visible launcher change.
   Future<bool> badge(int n) async {

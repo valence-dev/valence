@@ -34,7 +34,11 @@ final class ValenceHttp {
     http.Client Function()? clientFactory,
   }) : _clientFactory = clientFactory ?? http.Client.new {
     RangeError.checkValueInInterval(
-        maxBodyBytes, 1, maxMessageBytes, 'maxBodyBytes');
+      maxBodyBytes,
+      1,
+      maxMessageBytes,
+      'maxBodyBytes',
+    );
   }
 
   /// Origins compiled into the native host, never taken from an OTA manifest.
@@ -112,8 +116,10 @@ final class ValenceHttp {
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         uri.hasFragment) {
-      throw const BridgeError(BridgeErrorCode.params,
-          'expected an absolute HTTP(S) URL without credentials or fragment');
+      throw const BridgeError(
+        BridgeErrorCode.params,
+        'expected an absolute HTTP(S) URL without credentials or fragment',
+      );
     }
     // Validate allowlist entries as origins too. A path must never silently grant its whole origin.
     final allowed = origins.any((entry) {
@@ -128,21 +134,34 @@ final class ValenceHttp {
           u.origin == uri.origin;
     });
     if (!allowed) {
-      throw const BridgeError(BridgeErrorCode.denied,
-          'origin is not in the host http.origins allowlist');
+      throw const BridgeError(
+        BridgeErrorCode.denied,
+        'origin is not in the host http.origins allowlist',
+      );
     }
     final verb = method ?? 'GET';
-    if (!{'GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'}
-            .contains(verb) ||
+    if (!{
+          'GET',
+          'HEAD',
+          'POST',
+          'PUT',
+          'PATCH',
+          'DELETE',
+          'OPTIONS',
+        }.contains(verb) ||
         (body != null && {'GET', 'HEAD'}.contains(verb))) {
       throw const BridgeError(
-          BridgeErrorCode.params, 'invalid method or body on GET/HEAD');
+        BridgeErrorCode.params,
+        'invalid method or body on GET/HEAD',
+      );
     }
     final values = <String, String>{};
     if (headers != null) {
       if (headers is! Map<String, Object?>) {
         throw const BridgeError(
-            BridgeErrorCode.params, 'headers must be an object of strings');
+          BridgeErrorCode.params,
+          'headers must be an object of strings',
+        );
       }
       for (final e in headers.entries) {
         final name = e.key.toLowerCase();
@@ -151,7 +170,9 @@ final class ValenceHttp {
             !(e.value! as String).codeUnits.every((c) => c >= 32 && c <= 126) ||
             values.containsKey(name)) {
           throw const BridgeError(
-              BridgeErrorCode.params, 'invalid or duplicate header');
+            BridgeErrorCode.params,
+            'invalid or duplicate header',
+          );
         }
         if (hostControlled(name) ||
             // The §4.5.1 mirrored CSRF header is the host's for this build. A page-chosen value would
@@ -159,7 +180,9 @@ final class ValenceHttp {
             // silently on exactly the endpoints the jar exists to reach.
             name == cookies?.jar?.deniedHeader) {
           throw const BridgeError(
-              BridgeErrorCode.denied, 'header is controlled by the host');
+            BridgeErrorCode.denied,
+            'header is controlled by the host',
+          );
         }
         values[name] = e.value! as String;
       }
@@ -169,8 +192,10 @@ final class ValenceHttp {
     if (bytes.length > bodyLimit) {
       // Sizes, not just the fact: "paginate or give up?" is the question a cap raises, and it cannot be
       // answered from a bare refusal. A byte count of the app's own payload discloses nothing.
-      throw BridgeError(BridgeErrorCode.tooLarge,
-          'request body is ${bytes.length} bytes; the limit is $bodyLimit');
+      throw BridgeError(
+        BridgeErrorCode.tooLarge,
+        'request body is ${bytes.length} bytes; the limit is $bodyLimit',
+      );
     }
 
     http.Client? client;
@@ -184,7 +209,9 @@ final class ValenceHttp {
       // Token lookup can finish after the deadline. Never start a late request.
       if (expired) {
         throw const BridgeError(
-            BridgeErrorCode.timeout, 'the 20-second HTTP deadline passed');
+          BridgeErrorCode.timeout,
+          'the 20-second HTTP deadline passed',
+        );
       }
       if (bearer != null && bearer.isNotEmpty) {
         values['authorization'] = 'Bearer $bearer';
@@ -196,14 +223,18 @@ final class ValenceHttp {
         final cookie = await jarred.header(uri);
         if (expired) {
           throw const BridgeError(
-              BridgeErrorCode.timeout, 'the 20-second HTTP deadline passed');
+            BridgeErrorCode.timeout,
+            'the 20-second HTTP deadline passed',
+          );
         }
         final header = jarred.jar?.csrfHeader?.toLowerCase();
         if (header != null && hostControlled(header)) {
           // Unreachable through codegen, which refuses it. A hand-written config gets a loud failure
           // rather than a mirror that silently replaces the bearer token or the jar's own Cookie.
-          throw BridgeError(BridgeErrorCode.internal,
-              'the configured CSRF header "$header" is controlled by the host');
+          throw BridgeError(
+            BridgeErrorCode.internal,
+            'the configured CSRF header "$header" is controlled by the host',
+          );
         }
         final csrf = await jarred.csrfValue(uri);
         // §4.5.1's generation, checked on the way *out* as well as on the way back in. The bearer token
@@ -239,8 +270,10 @@ final class ValenceHttp {
       // cannot fail the request — a malformed cookie or unwritable storage is logged, not thrown.
       if (jarred != null && jarred.owns(uri)) {
         await jarred.absorb(
-            uri, response.headersSplitValues['set-cookie'] ?? const <String>[],
-            atGeneration: jarGeneration);
+          uri,
+          response.headersSplitValues['set-cookie'] ?? const <String>[],
+          atGeneration: jarGeneration,
+        );
       }
       final result = <int>[];
       if (verb != 'HEAD' &&
@@ -251,38 +284,42 @@ final class ValenceHttp {
               response.headers['content-encoding'] == 'identity') &&
           (response.contentLength ?? 0) > maxBodyBytes) {
         throw BridgeError(
-            BridgeErrorCode.tooLarge,
-            'response declares ${response.contentLength} bytes; '
-            'the limit is $maxBodyBytes');
+          BridgeErrorCode.tooLarge,
+          'response declares ${response.contentLength} bytes; '
+          'the limit is $maxBodyBytes',
+        );
       }
       await for (final chunk in response.stream) {
         if (result.length + chunk.length > maxBodyBytes) {
           // Reading stopped here, so this is a lower bound and says so. The actual size is unknown and
           // guessing it would be worse than naming the floor the page can plan a `Range` against.
           throw BridgeError(
-              BridgeErrorCode.tooLarge,
-              'response body is over the limit of $maxBodyBytes bytes '
-              '(${result.length + chunk.length} read before stopping)');
+            BridgeErrorCode.tooLarge,
+            'response body is over the limit of $maxBodyBytes bytes '
+            '(${result.length + chunk.length} read before stopping)',
+          );
         }
         result.addAll(chunk);
       }
-      return ValenceHttpResponse(
-          response.statusCode,
-          {
-            for (final e in response.headers.entries)
-              if (!{'set-cookie', 'set-cookie2'}.contains(e.key.toLowerCase()))
-                e.key: e.value,
-          },
-          utf8.decode(result));
+      return ValenceHttpResponse(response.statusCode, {
+        for (final e in response.headers.entries)
+          if (!{'set-cookie', 'set-cookie2'}.contains(e.key.toLowerCase()))
+            e.key: e.value,
+      }, utf8.decode(result));
     }
 
     try {
-      return await send().timeout(const Duration(seconds: 20), onTimeout: () {
-        expired = true;
-        client?.close();
-        throw const BridgeError(
-            BridgeErrorCode.timeout, 'the 20-second HTTP deadline passed');
-      });
+      return await send().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () {
+          expired = true;
+          client?.close();
+          throw const BridgeError(
+            BridgeErrorCode.timeout,
+            'the 20-second HTTP deadline passed',
+          );
+        },
+      );
     } on BridgeError {
       rethrow;
     } on Object {
@@ -291,27 +328,36 @@ final class ValenceHttp {
       // UI is silence rather than an apology — so it gets its own code and no remote text either way.
       if (online?.call() == false) {
         throw const BridgeError(
-            BridgeErrorCode.offline, 'the device reports no network interface');
+          BridgeErrorCode.offline,
+          'the device reports no network interface',
+        );
       }
       throw const BridgeError(
-          BridgeErrorCode.internal, 'HTTP transport or UTF-8 decoding failed');
+        BridgeErrorCode.internal,
+        'HTTP transport or UTF-8 decoding failed',
+      );
     } finally {
       expired = true;
       client?.close();
     }
   }
 
-  static void _checkHeaders(Map<String, String> headers,
-      {bool disclose = true}) {
+  static void _checkHeaders(
+    Map<String, String> headers, {
+    bool disclose = true,
+  }) {
     final size = headers.entries.fold<int>(
-        0, (n, e) => n + utf8.encode('${e.key}: ${e.value}\r\n').length);
+      0,
+      (n, e) => n + utf8.encode('${e.key}: ${e.value}\r\n').length,
+    );
     if (size > headerLimit) {
       throw BridgeError(
-          BridgeErrorCode.tooLarge,
-          disclose
-              ? 'HTTP headers are $size bytes; the limit is $headerLimit'
-              : 'the headers the host adds do not fit under the $headerLimit-byte limit '
-                  'beside the ones this request supplied');
+        BridgeErrorCode.tooLarge,
+        disclose
+            ? 'HTTP headers are $size bytes; the limit is $headerLimit'
+            : 'the headers the host adds do not fit under the $headerLimit-byte limit '
+                  'beside the ones this request supplied',
+      );
     }
   }
 }
