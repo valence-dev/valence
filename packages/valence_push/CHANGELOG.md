@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Adds an example (`example/README.md`) showing Firebase setup, the background callback and `createFirebasePush()`.
+- Source formatted with the current Dart formatter. No behaviour change.
+
 ## 0.5.0-beta.2 (2026-12-06)
 
 - No code changes in this package. The host (`valence` 0.5.0-beta.2) no longer replays a push tap that started the app after Android restarts it in the background; requires `valence` ^0.5.0-beta.2.
