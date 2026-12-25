@@ -21,6 +21,9 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+      // Messaging 17 tells Android when Dart starts or stops listening to
+      // onMessage; that handshake is not part of the adapter's behaviour.
+      if (call.method.endsWith('ForegroundMessages')) return null;
       calls.add(call.method);
       switch (call.method) {
         case 'Messaging#getInitialMessage':
@@ -77,9 +80,10 @@ void main() {
     FirebaseMessagingPlatform.onMessageOpenedApp
         .add(const RemoteMessage(messageId: 'warm'));
     await Future<void>.delayed(Duration.zero);
+    // Separate native streams; Messaging 17 forwards onMessage one hop later.
     expect(events, hasLength(2));
-    expect(events[0], contains('push.received'));
-    expect(events[1], contains('push.tapped'));
+    expect(events.where((e) => e.contains('push.received')), hasLength(1));
+    expect(events.where((e) => e.contains('push.tapped')), hasLength(1));
   });
 
   test('native envelopes retain image metadata and empty notification presence',

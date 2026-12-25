@@ -31,14 +31,17 @@ Add these three dependencies to the host's `pubspec.yaml`, next to `valence`:
 ```yaml
 dependencies:
   valence_push: ^0.5.0
-  firebase_core: ^4.14.0
-  firebase_messaging: ^16.7.0
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
 ```
 
 The `main.dart` lines below and `push_background.dart` import both Firebase packages, so they are
-always direct dependencies. These versions preserve the registration-token API used here;
-Messaging 17 moves to registration/Firebase Installation IDs. Adapt the API and
-your send backend together before upgrading that major version.
+always direct dependencies. Valence registers devices with FCM registration tokens. Messaging 17
+deprecates that API in favour of opt-in Firebase Installation ID (FID) registration, but tokens
+keep working while FID stays off, which is the default. Do not add the
+`firebase_messaging_installation_id_enabled` manifest entry (or `FirebaseMessagingInstallationIdEnabled`
+in `Info.plist`): with it, `getToken` fails and `push.token` cannot return a token.
+Firebase 5 needs `minSdk` 24, which Valence already requires.
 
 Use your Firebase project to register your exact Android application id, add
 `google-services.json` to `android/app/`, and apply the Google services Gradle
@@ -394,10 +397,10 @@ check token persistence/rotation and normal offline launch. Do not use force-sto
 as a test of guaranteed silent delivery. Token rotation has not been observed yet,
 so keep re-registering on resume as well as on `push.tokenChanged`.
 
-Primary references checked 2026-10-22:
+Primary references checked 2026-10-22 (Messaging 17.2 on 2026-12-25):
 [Flutter message handling](https://firebase.google.com/docs/cloud-messaging/flutter/receive-messages),
 [native setup](https://firebase.google.com/docs/cloud-messaging/flutter/get-started),
-[Messaging 16.7](https://pub.dev/packages/firebase_messaging/versions/16.7.0),
+[Messaging 17.2](https://pub.dev/packages/firebase_messaging/versions/17.2.0),
 [image payloads](https://firebase.google.com/docs/cloud-messaging/android/send-image).
 
 Host-to-page push events are capped at 256 KiB including script escaping. Successful and error replies count Unicode separator escapes before enforcing their JSON byte cap. An oversized error returns E_TOO_LARGE with a finite numeric correlation id, or null for an invalid/oversized id.
