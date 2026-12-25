@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (2026-12-25)
+
+- No code changes in this package. Version aligned with the 0.5.0 runtime release (the 0.5 line out of beta, for Android).
+
 ## 0.5.0-beta.2 (2026-12-06)
 
 - No changes in this package. Released to keep its version aligned with the other Valence runtime packages.

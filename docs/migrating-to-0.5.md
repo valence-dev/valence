@@ -50,9 +50,9 @@ environment:
   flutter: ">=3.47.0"
 
 dependencies:
-  valence: ^0.5.0-beta.0
+  valence: ^0.5.0
   # Only if you use remote push:
-  valence_push: ^0.5.0-beta.0
+  valence_push: ^0.5.0
 ```
 
 If your app also lists `flutter_local_notifications` itself (for its own reminder code), change that line

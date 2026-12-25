@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-25)
 
+- Released with `valence` 0.5.0 and now depends on `valence: ^0.5.0`.
 - Adds an example (`example/README.md`) showing Firebase setup, the background callback and `createFirebasePush()`.
 - Source formatted with the current Dart formatter. No behaviour change.
 
