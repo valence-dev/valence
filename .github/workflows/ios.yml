@@ -3,11 +3,21 @@ name: iOS build
 # iOS is experimental and untested. This job proves the example host still compiles for the simulator
 # and starts there (Valence.open completes), so iOS breakage shows up in the PR that causes it. It does
 # not exercise the page, OTA, push or links.
+#
+# macOS runners are scarce: a job GitHub cannot place fails after ~15 minutes with "not acquired" and
+# zero steps, which is a queue problem, not an iOS one. So this runs only when the host package or this
+# file changes, and a newer commit on the same ref cancels the older queued run.
 on:
   push:
     branches: [main]
+    paths: ['packages/valence/**', '.github/workflows/ios.yml']
   pull_request:
+    paths: ['packages/valence/**', '.github/workflows/ios.yml']
   workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
