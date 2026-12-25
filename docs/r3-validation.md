@@ -169,6 +169,8 @@ example declares fine location only through API 30 for legacy Bluetooth scanning
 
 ## Compatibility
 
+**Update 2026-12-25:** the host now uses `permission_handler` 13.1.1. With the 0.5 toolchain floor (`compileSdk` 37, AGP 9.1.1, Gradle 9.3.1) it resolves and builds, and the grant, revoke and fixed-denial paths were re-checked on Android 17 (API 37). The record below is the October result.
+
 The tested dependency is `permission_handler` 12.0.3, constrained to compatible 12.x
 releases. The 13.x line resolved an Android plugin requiring SDK 37, and the APK
 build failed resolving `android-37` even after the SDK manager installed the
