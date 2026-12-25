@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **`path_provider_android` 2.3 (JNI).** The temporary pre-JNI pin (>=2.2.17 <2.3.0) is replaced by a `^2.3.1` floor; 2.3.1 fixes a release-mode `ClassNotFoundException` in 2.3.0. Store paths are unchanged, so existing data stays where it is: checked on Android 17 by installing a 2.3.2 build over a 2.2.23 one, and with a release build. Android builds now compile a small native library (`libdartjni.so`) with the NDK version Flutter already names by default; hosts change nothing. `doctor` no longer warns when the host resolves something other than 2.2.23.
+- **`path_provider_android` 2.3 (JNI).** The temporary pre-JNI pin (>=2.2.17 <2.3.0) is replaced by a `^2.3.1` floor; 2.3.1 fixes a release-mode `ClassNotFoundException` in 2.3.0. Store paths are unchanged, so existing data stays where it is: checked on Android 17 by installing a 2.3.2 build over a 2.2.23 one, and with a release build. Android builds now compile a small native library (`libdartjni.so`) with CMake and the NDK version Flutter already names by default. Hosts change no code, but a build machine without the NDK and CMake must be able to download them (Android Gradle does it on first build) or have them installed beforehand. `doctor` no longer warns when the host resolves something other than 2.2.23.
 
 ## 0.5.0 (2026-12-25)
 
