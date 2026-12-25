@@ -12,8 +12,8 @@ Add these three dependencies only in hosts that use remote push:
 ```yaml
 dependencies:
   valence_push: ^0.5.0
-  firebase_core: ^4.14.0
-  firebase_messaging: ^16.7.0
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
 ```
 
 Initialize Firebase, register the top-level background callback,

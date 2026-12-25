@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Depends on `firebase_core` ^5.3.0 and `firebase_messaging` ^17.2.0 (were ^4.14.0 / ^16.7.0). Bump the same two lines in your host. Firebase 5 needs `minSdk` 24.
+- Still uses FCM registration tokens (`getToken`, `onTokenRefresh`), deprecated in Messaging 17 but working while Firebase Installation ID registration stays off, the default. Do not set `firebase_messaging_installation_id_enabled`.
+
 ## 0.5.0 (2026-12-25)
 
 - Released with `valence` 0.5.0 and now depends on `valence: ^0.5.0`.
