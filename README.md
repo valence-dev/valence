@@ -167,7 +167,7 @@ The runtime includes [host widget tests](docs/host-widget-tests.md) for startup/
 locks, bridge nonce forwarding, buffered events, trial-ready timeouts and disposal. They pump the real
 host with a stub native WebView; Android device verification remains a separate gate.
 
-**0.5 beta.** Needs Flutter 3.47+ and, on Android, compileSdk 37 with AGP 9.1.1 and Gradle 9.3.1; a 0.4 host moves up with [the 0.5 migration](docs/migrating-to-0.5.md).
+**0.5, the Android release (pre-1.0).** Needs Flutter 3.47+ and, on Android, minSdk 24 and compileSdk 37 with AGP 9.1.1 and Gradle 9.3.1; a 0.4 host moves up with [the 0.5 migration](docs/migrating-to-0.5.md).
 
 **Package-first since 0.4.** The runtime is no longer generated per app: `valence` (pub.dev) is the whole Flutter host and `@getvalence/bridge` (npm) is the whole web client, both with their own test suites, and `valence codegen` emits only the typed, app-specific half and imports the rest. Moving from 0.3 is [one documented pass](docs/migrating-from-0.3.md) that keeps your data, your update state and your signing key.
 

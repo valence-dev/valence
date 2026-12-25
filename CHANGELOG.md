@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-25)
+
+**The first full release for Android.** 0.5.0 is the 0.5 line out of beta: `flutter pub add valence` and `npm create valence@latest` now install it with no prerelease version to pin. Upgrade by bumping the four packages to `^0.5.0`; no host code changes. Android is supported; iOS is experimental and untested. Valence stays pre-1.0: the security paths are fixed by the spec, and the Dart and TypeScript surfaces may still change before 1.0.
 
 - **`permission_handler` 13.1.1** (was 12.x). It fixes a crash when another plugin's activity result arrives with the install-packages request code. 13.x needs `compileSdk` 37, which 0.5 already requires, so hosts change nothing. Checked on Android 17: grant, revoke in Settings, and a denial Android fixed.
 - **Docs: the Android minimum is `minSdk` 24**, not 23 as some pages said. The built-in reminders plugin has always required 24, which is also the Flutter default, so existing hosts are unaffected.
